@@ -100,7 +100,7 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
     <>
       {inHeader ? (
         /* Tarjeta Central en Encabezado Superior (entre Farma | SoftPlus y la alarma) */
-        <div className={`flex items-center gap-2 sm:gap-3 bg-slate-50 hover:bg-slate-100/90 border border-slate-200/90 rounded-2xl px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-2xs transition-all ${className}`}>
+        <div className={`flex items-center gap-2 sm:gap-3 bg-slate-50 hover:bg-slate-100/90 border border-slate-200/90 rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-2xs transition-all ${className}`}>
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
               <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -127,7 +127,7 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-xs sm:text-sm font-black font-mono text-slate-900 tracking-tight">
+                <span className="text-xs sm:text-sm font-black font-mono tabular-nums text-slate-900 tracking-tight truncate">
                   {currencySymbol}{totalRevenue.toFixed(2)}
                 </span>
                 <span className="text-[9px] sm:text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.2 rounded-md whitespace-nowrap">
@@ -140,7 +140,7 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="ml-0.5 sm:ml-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] sm:text-[11px] font-black flex items-center gap-1 shadow-xs shadow-emerald-600/20 transition-all active:scale-95 shrink-0"
+            className="ml-0.5 sm:ml-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] sm:text-[11px] font-black flex items-center gap-1 shadow-xs shadow-emerald-600/20 transition-all active:scale-95 shrink-0 whitespace-nowrap"
             title="Abrir ventana emergente con reporte completo y filtros"
           >
             <span>Ver Más ↗</span>

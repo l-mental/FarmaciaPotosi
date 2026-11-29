@@ -12,12 +12,12 @@ interface CustomersManagerProps {
 
 const CustomersManager: React.FC<CustomersManagerProps> = ({ customers, sales, currency, onOpenAddModal }) => {
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-black text-slate-800">Gestión de Pacientes</h2>
+    <div className="p-3 sm:p-4 md:p-6 lg:p-8 space-y-5 pb-28 md:pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-800">Gestión de Pacientes</h2>
         <button 
           onClick={onOpenAddModal}
-          className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95"
+          className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95 self-start sm:self-auto"
         >
           + Nuevo Paciente
         </button>

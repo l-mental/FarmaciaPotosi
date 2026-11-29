@@ -173,8 +173,47 @@ const SuppliersManager: React.FC<SuppliersManagerProps> = ({ suppliers, onAdd, o
           </div>
         </div>
 
-        {/* Table Card */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        {/* Mobile Cards (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {filtered.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-400 text-xs font-bold">
+              No se encontraron proveedores
+            </div>
+          ) : (
+            filtered.map((supplier) => (
+              <div key={`mob-${supplier.id}`} className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5 shadow-2xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center text-blue-600 shrink-0">
+                      <Truck className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-black text-slate-800 text-sm truncate uppercase">{supplier.name}</p>
+                      <p className="text-[11px] text-slate-500 font-medium">Tel: {supplier.phone} · CI/NIT: {supplier.ci}</p>
+                    </div>
+                  </div>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${supplier.status === 'active' ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                    {supplier.status === 'active' ? 'Activo' : 'Inactivo'}
+                  </span>
+                </div>
+                {supplier.address && (
+                  <p className="text-[11px] text-slate-500 truncate">{supplier.address}</p>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button onClick={() => openEditModal(supplier)} className="px-3 py-1.5 text-emerald-700 bg-emerald-50 rounded-lg text-xs font-bold flex items-center gap-1">
+                    <Edit2 className="w-3.5 h-3.5" /> Editar
+                  </button>
+                  <button onClick={() => onDelete(supplier.id)} className="px-3 py-1.5 text-rose-700 bg-rose-50 rounded-lg text-xs font-bold flex items-center gap-1">
+                    <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Table Card (>= md) */}
+        <div className="hidden md:block bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -260,8 +299,8 @@ const SuppliersManager: React.FC<SuppliersManagerProps> = ({ suppliers, onAdd, o
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-300">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-y-auto max-h-[92dvh] animate-in zoom-in-95 duration-200">
             <div className="p-6 md:p-8 bg-blue-600 text-white flex justify-between items-center">
               <h2 className="text-xl md:text-2xl font-black">{editingSupplier ? 'Editar Proveedor' : 'Registrar Proveedor'}</h2>
               <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-white/10 rounded-lg">

@@ -42,7 +42,9 @@ const TAB_LABELS: Record<string, string> = {
   'REPORTS': 'Reportes',
   'CUSTOMERS': 'Pacientes',
   'SUPPLIERS': 'Proveedores',
+  'PURCHASES': 'Compras',
   'STAFF': 'Personal',
+  'BACKUP': 'Copia de Seguridad',
   'SETTINGS': 'Configuración'
 };
 
@@ -104,28 +106,29 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [activeAlertTab, setActiveAlertTab] = useState<'ALL' | 'STOCK' | 'EXPIRED' | 'SHORT'>('ALL');
 
   return (
-    <header className="h-13 md:h-14 bg-white border-b border-slate-100 flex items-center justify-between px-3 md:px-5 lg:px-6 shrink-0 z-20 relative">
-      <div className="flex items-center gap-2.5">
-        <div className="w-1.5 h-4 md:h-5 bg-emerald-500 rounded-full" />
-        <div className="flex flex-col">
-          <span className="text-[9px] font-black text-emerald-600 uppercase tracking-wider leading-none mb-0.5">
+    <header className="bg-white border-b border-slate-100 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-2 px-3 md:px-5 lg:px-6 py-2 md:py-0 md:h-14 shrink-0 z-20 relative">
+      <div className="flex items-center gap-2 min-w-0 order-1">
+        <div className="w-1.5 h-4 md:h-5 bg-emerald-500 rounded-full shrink-0" />
+        <div className="flex flex-col min-w-0">
+          <span className="text-[9px] font-black text-emerald-600 uppercase tracking-wider leading-none mb-0.5 truncate">
             Farma <span className="text-slate-400 font-medium">| SoftPlus</span>
           </span>
-          <h2 className="text-xs md:text-sm font-bold text-slate-800 tracking-tight">{displayTab}</h2>
+          <h2 className="text-xs md:text-sm font-bold text-slate-800 tracking-tight truncate">{displayTab}</h2>
         </div>
       </div>
 
-      {/* Widget Central de Ventas: Ventas: Día / Ver Más ↗ (Ubicado al centro, entre Farma SoftPlus y la alarma) */}
-      <div className="flex-1 flex justify-center items-center px-2 md:px-4 min-w-0">
+      {/* Widget Central de Ventas: Ventas: Día / Ver Más (En móvil pasa limpio a la fila 2 de ancho completo) */}
+      <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 flex justify-center items-center md:px-4 min-w-0">
         <SalesPulseWidget
           sales={sales}
           currencySymbol={currency.symbol}
           pharmacyInfo={pharmacyInfo}
           inHeader={true}
+          className="w-full md:w-auto justify-between md:justify-start"
         />
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 md:gap-4 shrink-0">
+      <div className="order-2 md:order-3 flex items-center gap-1.5 sm:gap-2.5 md:gap-3 shrink-0">
         {/* Stock & Expiration Alert Notification Bell */}
         <div className="relative">
           <button
@@ -147,7 +150,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           {/* Notifications Dropdown Modal / Popover */}
           {isAlertsOpen && (
-            <div className="absolute right-0 top-12 w-84 sm:w-[420px] bg-white rounded-3xl shadow-2xl border border-slate-200/90 z-50 p-4 animate-in fade-in zoom-in-95">
+            <div className="fixed inset-x-3 top-14 sm:inset-x-auto sm:absolute sm:right-0 sm:top-12 sm:w-[420px] max-w-[calc(100vw-24px)] bg-white rounded-3xl shadow-2xl border border-slate-200/90 z-[120] p-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-amber-500 text-white rounded-lg">
@@ -448,17 +451,18 @@ const AppHeader: React.FC<AppHeaderProps> = ({
              {isOnline ? 'Online' : 'Offline'}
            </span>
         </div>
-        <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 bg-emerald-50 rounded-xl border border-emerald-100">
-           <Globe className="w-3.5 h-3.5 text-emerald-600" />
-           <span className="text-[10px] font-black text-emerald-700 uppercase">{currency.code} ({currency.symbol})</span>
+        <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-emerald-50 rounded-xl border border-emerald-100">
+           <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+           <span className="text-[10px] font-black text-emerald-700 uppercase sm:hidden">{currency.symbol}</span>
+           <span className="text-[10px] font-black text-emerald-700 uppercase hidden sm:inline">{currency.code} ({currency.symbol})</span>
         </div>
         {currentUserRole === 'ADMIN' && (
           <button onClick={onOpenSettings} className="p-2 text-slate-400 hover:text-slate-600 transition-colors" title="Configuración">
-            <Settings className="w-5 h-5" />
+            <Settings className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         )}
-        <button onClick={onLogout} className="md:hidden p-2 text-rose-400">
-          <LogOut className="w-5 h-5" />
+        <button onClick={onLogout} className="md:hidden p-2 text-rose-500 hover:bg-rose-50 rounded-xl" title="Cerrar Sesión">
+          <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
       </div>
     </header>

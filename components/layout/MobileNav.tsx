@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ShoppingCart, Pill, BarChart3, Users, Truck, UserCog, ShoppingBag } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Pill, BarChart3, Users, Truck, UserCog, ShoppingBag, Database } from 'lucide-react';
 import { User, canUserAccessSection } from '@/types';
 
 interface MobileNavProps {
@@ -57,6 +57,9 @@ const MobileNav: React.FC<MobileNavProps> = ({ activeTab, currentUser }) => {
         )}
         {canUserAccessSection(currentUser, 'STAFF') && (
           <MobileTabButton to="/staff" icon={<UserCog />} label="Personal" />
+        )}
+        {canUserAccessSection(currentUser, 'BACKUP') && (
+          <MobileTabButton to="/backup" icon={<Database />} label="Respaldo" />
         )}
       </div>
     </nav>

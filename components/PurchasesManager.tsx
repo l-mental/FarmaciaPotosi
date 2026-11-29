@@ -138,7 +138,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   };
 
   return (
-    <div className="p-3 md:p-4 space-y-4">
+    <div className="p-3 md:p-4 space-y-4 pb-28 md:pb-12">
       {/* Header Section */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -223,8 +223,41 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         </div>
       </div>
 
-      {/* Table Section */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-20">
+      {/* Mobile Purchase Cards (< md) */}
+      <div className="md:hidden space-y-2.5">
+        {filteredPurchases.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs font-bold">
+            No se encontraron compras registradas
+          </div>
+        ) : (
+          filteredPurchases.map((purchase) => (
+            <div
+              key={`mob-p-${purchase.id}`}
+              onClick={() => setSelectedPurchase(purchase)}
+              className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2 active:bg-slate-50 cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black text-blue-700 uppercase">Fact. #{purchase.invoiceNumber}</span>
+                  <p className="text-sm font-black text-slate-800 uppercase truncate">{purchase.supplierName}</p>
+                  <p className="text-[11px] text-slate-500">{purchase.registrationDate} · {purchase.warehouseName}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-sm font-black text-blue-700 font-mono tabular-nums">
+                    {currencySymbol} {purchase.total.toLocaleString()}
+                  </span>
+                  <span className="block text-[9px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded mt-1">
+                    {purchase.status}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Table Section (>= md) */}
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-10">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -540,7 +573,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                initial={{ opacity: 0, scale: 0.95, y: 20 }}
                animate={{ opacity: 1, scale: 1, y: 0 }}
                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-               className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-hidden"
+               className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-y-auto max-h-[90dvh]"
             >
                <div className="p-6 bg-emerald-600 text-white flex justify-between items-center">
                   <div className="flex items-center gap-4">

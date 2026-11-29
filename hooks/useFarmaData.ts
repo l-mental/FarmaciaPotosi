@@ -1463,16 +1463,19 @@ export const useFarmaData = () => {
   };
 
   const handleExportFullBackup = () => {
+    const exportedAt = new Date().toISOString();
+    const filename = `FarmaPOS_Farma_Respaldo_${exportedAt.slice(0, 10)}.json`;
     const data = {
-      exportedAt: new Date().toISOString(),
+      exportedAt,
       system: 'FarmaPOS - Farma (SoftPlus)',
-      version: '1.0',
+      version: '2.0',
       medications,
       customers,
       staff,
       sales,
       suppliers,
       purchases,
+      stockTransfers,
       pharmacyInfo,
       discountPlans,
       currency,
@@ -1482,60 +1485,131 @@ export const useFarmaData = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `FarmaPOS_Farma_Respaldo_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+    try { localStorage.setItem('FARMA_LAST_BACKUP_AT', exportedAt); } catch {}
+    return {
+      exportedAt,
+      filename,
+      counts: {
+        medications: medications.length,
+        customers: customers.length,
+        staff: staff.length,
+        sales: sales.length,
+        suppliers: suppliers.length,
+        purchases: purchases.length,
+        stockTransfers: stockTransfers.length
+      }
+    };
   };
 
   const handleImportFullBackup = (importedData: any) => {
     if (!importedData || typeof importedData !== 'object') {
       throw new Error('Archivo de respaldo no válido.');
     }
+
+    const hasRecognizedData =
+      Array.isArray(importedData.medications) ||
+      Array.isArray(importedData.customers) ||
+      Array.isArray(importedData.staff) ||
+      Array.isArray(importedData.sales) ||
+      Array.isArray(importedData.suppliers) ||
+      Array.isArray(importedData.purchases) ||
+      Array.isArray(importedData.stockTransfers);
+
+    if (!hasRecognizedData) {
+      throw new Error('El archivo JSON no contiene datos válidos de FarmaPOS.');
+    }
+
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+    isApplyingRemoteRef.current = true;
+
+    const restoredCounts = {
+      medications: 0,
+      customers: 0,
+      staff: 0,
+      sales: 0,
+      suppliers: 0,
+      purchases: 0,
+      stockTransfers: 0
+    };
+
     if (Array.isArray(importedData.medications)) {
       const sorted = sortAlphabetical(importedData.medications);
       setMedications(sorted);
-      localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted));
+      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+      pushCollectionToSupabase('medications', sorted);
+      restoredCounts.medications = sorted.length;
     }
     if (Array.isArray(importedData.customers)) {
       setCustomers(importedData.customers);
-      localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(importedData.customers));
+      try { localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(importedData.customers)); } catch {}
+      pushCollectionToSupabase('customers', importedData.customers);
+      restoredCounts.customers = importedData.customers.length;
     }
     if (Array.isArray(importedData.staff)) {
       setStaff(importedData.staff);
-      localStorage.setItem('FARMA_STAFF', JSON.stringify(importedData.staff));
+      try { localStorage.setItem('FARMA_STAFF', JSON.stringify(importedData.staff)); } catch {}
+      pushCollectionToSupabase('staff', importedData.staff);
+      restoredCounts.staff = importedData.staff.length;
     }
     if (Array.isArray(importedData.sales)) {
       setSales(importedData.sales);
-      localStorage.setItem('FARMA_SALES', JSON.stringify(importedData.sales));
+      try { localStorage.setItem('FARMA_SALES', JSON.stringify(importedData.sales)); } catch {}
+      pushCollectionToSupabase('sales', importedData.sales);
+      restoredCounts.sales = importedData.sales.length;
     }
     if (Array.isArray(importedData.suppliers)) {
       setSuppliers(importedData.suppliers);
-      localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(importedData.suppliers));
+      try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(importedData.suppliers)); } catch {}
+      pushCollectionToSupabase('suppliers', importedData.suppliers);
+      restoredCounts.suppliers = importedData.suppliers.length;
     }
     if (Array.isArray(importedData.purchases)) {
       setPurchases(importedData.purchases);
-      localStorage.setItem('FARMA_PURCHASES', JSON.stringify(importedData.purchases));
+      try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(importedData.purchases)); } catch {}
+      pushCollectionToSupabase('purchases', importedData.purchases);
+      restoredCounts.purchases = importedData.purchases.length;
+    }
+    if (Array.isArray(importedData.stockTransfers)) {
+      setStockTransfers(importedData.stockTransfers);
+      try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(importedData.stockTransfers)); } catch {}
+      pushCollectionToSupabase('stockTransfers', importedData.stockTransfers);
+      restoredCounts.stockTransfers = importedData.stockTransfers.length;
     }
     if (importedData.pharmacyInfo && typeof importedData.pharmacyInfo === 'object') {
       setPharmacyInfo(importedData.pharmacyInfo);
-      localStorage.setItem('FARMA_PHARMACY_INFO', JSON.stringify(importedData.pharmacyInfo));
+      try { localStorage.setItem('FARMA_PHARMACY_INFO', JSON.stringify(importedData.pharmacyInfo)); } catch {}
+      pushCollectionToSupabase('pharmacyInfo', importedData.pharmacyInfo);
     }
     if (Array.isArray(importedData.discountPlans)) {
       setDiscountPlans(importedData.discountPlans);
-      localStorage.setItem('FARMA_DISCOUNTS', JSON.stringify(importedData.discountPlans));
+      try { localStorage.setItem('FARMA_DISCOUNTS', JSON.stringify(importedData.discountPlans)); } catch {}
+      pushCollectionToSupabase('discountPlans', importedData.discountPlans);
     }
     if (importedData.currency) {
       setCurrency(importedData.currency);
-      localStorage.setItem('FARMA_CURRENCY', JSON.stringify(importedData.currency));
+      try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(importedData.currency)); } catch {}
+      pushCollectionToSupabase('currency', importedData.currency);
     }
     if (importedData.businessQR !== undefined) {
       setBusinessQR(importedData.businessQR);
       if (importedData.businessQR) {
-        localStorage.setItem('FARMA_QR', importedData.businessQR);
+        try { localStorage.setItem('FARMA_QR', importedData.businessQR); } catch {}
       } else {
-        localStorage.removeItem('FARMA_QR');
+        try { localStorage.removeItem('FARMA_QR'); } catch {}
       }
+      pushCollectionToSupabase('businessQR', importedData.businessQR);
     }
+
+    setTimeout(() => { isApplyingRemoteRef.current = false; }, 500);
+
+    return {
+      success: true,
+      counts: restoredCounts
+    };
   };
 
   const handleUpdateDiscountPlans = (plans: InsurancePlan[]) => {

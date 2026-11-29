@@ -11,6 +11,7 @@ import StaffManager from '@/components/StaffManager';
 import SuppliersManager from '@/components/SuppliersManager';
 import CustomersManager from '@/components/CustomersManager';
 import PurchasesManager from '@/components/PurchasesManager';
+import BackupManager from '@/components/BackupManager';
 import Sidebar from '@/components/layout/Sidebar';
 import AppHeader from '@/components/layout/AppHeader';
 import MobileNav from '@/components/layout/MobileNav';
@@ -24,7 +25,7 @@ import { getStoredSupabaseConfig } from '@/services/supabaseService';
 import { canUserAccessSection } from '@/types';
 import { Database } from 'lucide-react';
 
-type TabType = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'REPORTS' | 'CUSTOMERS' | 'STAFF' | 'SETTINGS' | 'SUPPLIERS' | 'PURCHASES';
+type TabType = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'REPORTS' | 'CUSTOMERS' | 'STAFF' | 'SETTINGS' | 'SUPPLIERS' | 'PURCHASES' | 'BACKUP';
 
 const AppContent: React.FC = () => {
   const {
@@ -159,7 +160,7 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout} 
       />
 
-      <main className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden pb-24 md:pb-0">
+      <main className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden pb-[76px] md:pb-0">
         {isCloudConnected && isCloudTableReady === false && (
           <div className="bg-amber-400 text-slate-950 px-4 py-2 text-xs font-black flex items-center justify-between shadow-md z-30 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -307,6 +308,31 @@ const AppContent: React.FC = () => {
                   onUpdate={handleUpdateStaff} 
                   onDelete={handleDeleteStaff}
                   sales={sales}
+                  currentUserRole={currentUser.role}
+                />
+              ) : <Navigate to={defaultPath} replace />
+            } />
+
+            <Route path="/backup" element={
+              canUserAccessSection(currentUser, 'BACKUP') ? (
+                <BackupManager
+                  medications={medications}
+                  customers={customers}
+                  staff={staff}
+                  sales={sales}
+                  suppliers={suppliers}
+                  purchases={purchases}
+                  stockTransfers={stockTransfers}
+                  pharmacyInfo={pharmacyInfo}
+                  discountPlans={discountPlans}
+                  currency={currency}
+                  businessQR={businessQR}
+                  isCloudConnected={isCloudConnected}
+                  cloudLastSync={cloudLastSync}
+                  isSyncingWithCloud={isSyncingWithCloud}
+                  onExportBackup={handleExportFullBackup}
+                  onImportBackup={handleImportFullBackup}
+                  onManualCloudSync={handleManualCloudSync}
                   currentUserRole={currentUser.role}
                 />
               ) : <Navigate to={defaultPath} replace />

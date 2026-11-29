@@ -3,7 +3,7 @@ import {
   Users, UserPlus, Shield, Mail, Phone, Trash2, Edit2, Search, X, 
   BarChart2, Lock, Lightbulb, Check, CheckSquare, Square,
   LayoutDashboard, ShoppingCart, Pill, BarChart3, Truck, ShoppingBag, 
-  UserCog, Store, KeyRound, Sparkles
+  UserCog, Store, KeyRound, Sparkles, Database
 } from 'lucide-react';
 import { User, UserRole, AppSection, UserPermissions, DEFAULT_ROLE_PERMISSIONS, CashRegisterId } from '@/types';
 import { getRegisterBranch } from '@/constants';
@@ -32,7 +32,8 @@ const AVAILABLE_SECTIONS: SectionOption[] = [
   { id: 'CUSTOMERS', label: 'Pacientes / Clientes', description: 'Padrón de clientes e historial de compras', icon: Users },
   { id: 'SUPPLIERS', label: 'Proveedores Farmacéuticos', description: 'Directorio de laboratorios y distribuidores', icon: Truck },
   { id: 'PURCHASES', label: 'Compras y Adquisiciones', description: 'Registro de órdenes y reabastecimiento', icon: ShoppingBag },
-  { id: 'STAFF', label: 'Personal y Control de Roles', description: 'Administración de usuarios y permisos del sistema', icon: UserCog }
+  { id: 'STAFF', label: 'Personal y Control de Roles', description: 'Administración de usuarios y permisos del sistema', icon: UserCog },
+  { id: 'BACKUP', label: 'Copia de Seguridad', description: 'Respaldo y restauración completa de los datos del sistema', icon: Database }
 ];
 
 const StaffManager: React.FC<StaffManagerProps> = ({ 
@@ -84,7 +85,7 @@ const StaffManager: React.FC<StaffManagerProps> = ({
     let canEditInv = false;
 
     if (role === 'ADMIN') {
-      allowed = ['DASHBOARD', 'POS', 'INVENTORY', 'REPORTS', 'CUSTOMERS', 'SUPPLIERS', 'PURCHASES', 'STAFF'];
+      allowed = ['DASHBOARD', 'POS', 'INVENTORY', 'REPORTS', 'CUSTOMERS', 'SUPPLIERS', 'PURCHASES', 'STAFF', 'BACKUP'];
       canEditInv = true;
     } else if (role === 'PHARMACIST') {
       allowed = ['DASHBOARD', 'POS', 'INVENTORY', 'CUSTOMERS', 'PURCHASES'];

@@ -1595,9 +1595,9 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
             </div>
 
             <form onSubmit={handleQuickBarSubmit} className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2">
+              <div className="grid grid-cols-2 md:grid-cols-12 gap-2">
                 {/* 1. Medication Name / Search Autocomplete */}
-                <div className="relative md:col-span-3">
+                <div className="relative col-span-2 md:col-span-3">
                   <input
                     type="text"
                     placeholder={quickIsUnitOnly ? "Ej: Ambroxol Jarabe (Compré por unidad)..." : "Nombre o seleccionar medicamento..."}
@@ -1652,7 +1652,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 2. Cost price (per box or per unit) */}
-                <div className="md:col-span-2">
+                <div className="col-span-1 md:col-span-2">
                   <div className="relative">
                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">
                       {quickIsUnitOnly ? 'Costo Ud:' : 'Costo Caja:'}
@@ -1682,7 +1682,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 3. Desired Profit Percentage (%) */}
-                <div className="md:col-span-2">
+                <div className="col-span-1 md:col-span-2">
                   <div className="relative">
                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-emerald-600">
                       {quickIsUnitOnly ? '% Gan. Ud:' : '% Gan. Caja:'}
@@ -1714,7 +1714,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 4. Sale price (per box or per unit) */}
-                <div className="md:col-span-2">
+                <div className="col-span-1 md:col-span-2">
                   <div className="relative">
                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-500">
                       {quickIsUnitOnly ? 'Precio Ud:' : 'Precio Caja:'}
@@ -1745,7 +1745,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 5. Number of boxes OR units */}
-                <div className="md:col-span-1">
+                <div className="col-span-1 md:col-span-1">
                   <div className="relative">
                     <input
                       type="number"
@@ -1765,10 +1765,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 6. Submit Button */}
-                <div className="md:col-span-2">
+                <div className="col-span-2 md:col-span-2">
                   <button
                     type="submit"
-                    className="w-full h-[34px] py-2 px-3 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    className="w-full h-[38px] md:h-[34px] py-2 px-3 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
                   >
                     <Plus className="w-3.5 h-3.5 text-emerald-400" />
                     <span>{matchedExistingMedInQuickBar ? 'Sumar Stock' : 'Ingresar'}</span>

@@ -496,9 +496,9 @@ const Reports: React.FC<ReportsProps> = ({
               </p>
             </div>
 
-            {/* Register and Status Toggle Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+            {/* Register and Status Toggle Controls */}
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm overflow-x-auto no-scrollbar max-w-full">
                 <button
                   onClick={() => setSelectedRegister('ALL')}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all ${selectedRegister === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
@@ -634,8 +634,110 @@ const Reports: React.FC<ReportsProps> = ({
           </div>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Cards View (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredSales.length === 0 ? (
+            <div className="px-6 py-12 text-center text-slate-400 italic text-xs font-bold">
+              No se encontraron registros de ventas con los filtros seleccionados.
+            </div>
+          ) : (
+            filteredSales.map((sale) => {
+              const caja = sale.cashRegister || 'Caja 1';
+              const isVoided = sale.status === 'ANULADA';
+              return (
+                <div
+                  key={`mob-${sale.id}`}
+                  onClick={() => setSelectedSale(sale)}
+                  className={`p-3.5 space-y-2.5 active:bg-slate-50 cursor-pointer ${
+                    isVoided ? 'bg-rose-50/40' : 'bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-xs font-black text-slate-900">
+                          #{sale.id.replace(/\D/g, '').substring(0, 7) || sale.id}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                          caja === 'Caja 1' ? 'bg-emerald-50 text-emerald-700' :
+                          caja === 'Caja 2' ? 'bg-blue-50 text-blue-700' :
+                          caja === 'Caja 3' ? 'bg-purple-50 text-purple-700' :
+                          'bg-amber-50 text-amber-700'
+                        }`}>
+                          {caja}
+                        </span>
+                        {isVoided && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-100 text-rose-700">
+                            ANULADA
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-black text-slate-800 truncate mt-0.5">
+                        {sale.customerName || 'Venta General'}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {new Date(sale.timestamp).toLocaleDateString('es-BO')} · {new Date(sale.timestamp).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })} · {sale.paymentMethod}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className={`text-base font-black font-mono tabular-nums ${isVoided ? 'line-through text-slate-400' : 'text-emerald-700'}`}>
+                        {currencySymbol}{sale.total.toFixed(2)}
+                      </span>
+                      <span className="block text-[10px] font-bold text-slate-400">
+                        {sale.cashierName || sale.userId}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <span className="text-[10px] font-bold text-slate-500">
+                      {sale.documentType === 'RECIBO' ? 'Recibo' : 'Factura'} · NIT: {sale.clientNit || '0'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          generate5x8Invoice(sale, currencySymbol, pharmacyInfo);
+                        }}
+                        className="p-2 text-slate-500 hover:text-emerald-600 bg-slate-50 rounded-lg"
+                        title="Imprimir Factura 5x8"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          exportSingleInvoiceToExcel(sale, pharmacyInfo, currencySymbol);
+                        }}
+                        className="p-2 text-slate-500 hover:text-emerald-600 bg-slate-50 rounded-lg"
+                        title="Descargar Factura en Excel"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                      </button>
+                      {!isVoided && onVoidSale && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVoidModalSale(sale);
+                          }}
+                          className="p-2 text-slate-500 hover:text-rose-600 bg-slate-50 rounded-lg"
+                          title="Anular Factura"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full text-left min-w-[850px]">
             <thead className="bg-slate-100 text-[9px] font-black text-slate-500 uppercase tracking-widest">
               <tr>

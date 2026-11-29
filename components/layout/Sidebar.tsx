@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { HeartPulse, LayoutDashboard, ShoppingCart, Pill, BarChart3, Users, Truck, UserCog, LogOut, ShoppingBag, Lock } from 'lucide-react';
+import { HeartPulse, LayoutDashboard, ShoppingCart, Pill, BarChart3, Users, Truck, UserCog, LogOut, ShoppingBag, Lock, Database } from 'lucide-react';
 import { User, canUserAccessSection } from '@/types';
 
 interface SidebarProps {
@@ -59,6 +59,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, currentUser, onLogout }) =
         )}
         {canUserAccessSection(currentUser, 'STAFF') && (
           <NavButton to="/staff" icon={<UserCog />} label="Personal" />
+        )}
+        {canUserAccessSection(currentUser, 'BACKUP') && (
+          <NavButton to="/backup" icon={<Database />} label="Copia Seguridad" />
         )}
       </nav>
 

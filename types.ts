@@ -19,7 +19,8 @@ export type AppSection =
   | 'CUSTOMERS' 
   | 'SUPPLIERS' 
   | 'PURCHASES' 
-  | 'STAFF';
+  | 'STAFF'
+  | 'BACKUP';
 
 export interface UserPermissions {
   allowedSections: AppSection[];
@@ -44,7 +45,7 @@ export interface User {
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, UserPermissions> = {
   ADMIN: {
-    allowedSections: ['DASHBOARD', 'POS', 'INVENTORY', 'REPORTS', 'CUSTOMERS', 'SUPPLIERS', 'PURCHASES', 'STAFF'],
+    allowedSections: ['DASHBOARD', 'POS', 'INVENTORY', 'REPORTS', 'CUSTOMERS', 'SUPPLIERS', 'PURCHASES', 'STAFF', 'BACKUP'],
     canEditInventory: true
   },
   PHARMACIST: {
