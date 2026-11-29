@@ -210,11 +210,12 @@ export default async function handler(req: any, res: any) {
       } catch {}
     }
 
+    const hasPersistentBackend = Boolean(pgPool || supabase);
     inMemoryCache = { ...inMemoryCache, ...result };
 
     return res.status(200).json({
       success: true,
-      source: 'cloud_sync',
+      source: hasPersistentBackend ? 'cloud_sync' : 'memory_fallback',
       data: result
     });
   }

@@ -220,23 +220,9 @@ export const testSupabaseConnection = async (url: string, anonKey: string): Prom
 
 export const pushCollectionToSupabase = async (collectionId: string, data: any): Promise<boolean> => {
   let saved = false;
-
-  // 1. Guardar en el endpoint serverless /api/sync (Postgres / Supabase conectado en Vercel)
-  try {
-    const res = await fetch('/api/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collection: collectionId, data })
-    });
-    if (res.ok) {
-      saved = true;
-    }
-  } catch (e) {
-    console.debug('Error en /api/sync:', e);
-  }
-
-  // 2. Cliente directo de Supabase en el navegador (si está configurado)
   const client = getSupabaseClient();
+
+  // 1. Cliente directo de Supabase en el navegador (fuente autoritativa principal)
   if (client) {
     try {
       const { error } = await client
@@ -252,37 +238,46 @@ export const pushCollectionToSupabase = async (collectionId: string, data: any):
     } catch (e) {
       console.debug('Error directo Supabase upsert:', e);
     }
+  } else {
+    // 2. Fallback al endpoint serverless /api/sync solo si no hay cliente directo configurado
+    try {
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collection: collectionId, data })
+      });
+      if (res.ok) {
+        saved = true;
+      }
+    } catch (e) {
+      console.debug('Error en /api/sync:', e);
+    }
   }
 
   try {
     localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
   } catch {}
-  broadcastViaSupabase(collectionId === 'staff' ? 'STAFF_UPDATED' : 'MED_UPDATED', { [collectionId]: data });
-  return saved || true;
+
+  if (client) {
+    if (collectionId === 'staff') {
+      broadcastViaSupabase('STAFF_UPDATED', { staff: data });
+    } else {
+      try {
+        const serializedSize = JSON.stringify(data)?.length || 0;
+        if (serializedSize < 250000) {
+          broadcastViaSupabase('COLLECTION_UPDATED', { collectionId, data });
+        }
+      } catch {}
+    }
+  }
+
+  return saved || Boolean(client);
 };
 
 export const pullAllFromSupabase = async (): Promise<{ success: boolean; data?: Record<string, any>; error?: string }> => {
   let combinedData: Record<string, any> = {};
-  let fetchedAny = false;
 
-  // 1. Consultar endpoint serverless /api/sync (Postgres / Supabase en Vercel)
-  try {
-    const res = await fetch('/api/sync', { cache: 'no-store' });
-    if (res.ok) {
-      const text = await res.text();
-      try {
-        const json = JSON.parse(text);
-        if (json?.data && typeof json.data === 'object' && Object.keys(json.data).length > 0) {
-          combinedData = { ...combinedData, ...json.data };
-          fetchedAny = true;
-        }
-      } catch {}
-    }
-  } catch (e) {
-    console.debug('Error consultando /api/sync:', e);
-  }
-
-  // 2. Cliente directo de Supabase (si está configurado con credenciales válidas)
+  // 1. Si Supabase directo está configurado, es la fuente única y autoritativa (evita mezclar caché volátil de /api/sync)
   const client = getSupabaseClient();
   if (client) {
     try {
@@ -290,22 +285,38 @@ export const pullAllFromSupabase = async (): Promise<{ success: boolean; data?: 
         .from('farma_sync')
         .select('id, data, updated_at');
 
-      if (!error && Array.isArray(data) && data.length > 0) {
+      if (!error && Array.isArray(data)) {
         data.forEach(item => {
           combinedData[item.id] = item.data;
         });
-        fetchedAny = true;
+        try {
+          localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
+        } catch {}
+        return { success: true, data: combinedData };
       }
     } catch (e) {
       console.debug('Error consultando Supabase directo:', e);
     }
   }
 
-  if (fetchedAny) {
-    try {
-      localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
-    } catch {}
-    return { success: true, data: combinedData };
+  // 2. Fallback al endpoint serverless /api/sync solo si no hay Supabase directo configurado
+  try {
+    const res = await fetch('/api/sync', { cache: 'no-store' });
+    if (res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        if (json?.source === 'cloud_sync' && json?.data && typeof json.data === 'object' && Object.keys(json.data).length > 0) {
+          combinedData = { ...combinedData, ...json.data };
+          try {
+            localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
+          } catch {}
+          return { success: true, data: combinedData };
+        }
+      } catch {}
+    }
+  } catch (e) {
+    console.debug('Error consultando /api/sync:', e);
   }
 
   return { success: false, error: 'No se pudo conectar a la base de datos' };

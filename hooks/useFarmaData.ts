@@ -267,11 +267,38 @@ export const useFarmaData = () => {
   const [autoSyncRoom, setAutoSyncRoomState] = useState<string>(() => getSyncRoom());
   const [autoSyncLastTime, setAutoSyncLastTime] = useState<string>(() => new Date().toLocaleTimeString('es-ES'));
   const isHandlingRemoteSyncRef = useRef(false);
+  const latestSyncDataRef = useRef({
+    medications,
+    customers,
+    sales,
+    purchases,
+    suppliers,
+    staff,
+    stockTransfers,
+    pharmacyInfo,
+    discountPlans,
+    currency,
+    businessQR
+  });
+  latestSyncDataRef.current = {
+    medications,
+    customers,
+    sales,
+    purchases,
+    suppliers,
+    staff,
+    stockTransfers,
+    pharmacyInfo,
+    discountPlans,
+    currency,
+    businessQR
+  };
 
-  // Automatic Real-Time Listener for the 4 Computers
+  // Automatic Real-Time Listener (local BroadcastChannel + fallback relay only when Supabase is not configured)
   useEffect(() => {
     const unsub = startAutoSyncListener((msg) => {
       isHandlingRemoteSyncRef.current = true;
+      isApplyingRemoteRef.current = true;
       try {
         switch (msg.type) {
           case 'SALE_COMPLETED': {
@@ -379,15 +406,19 @@ export const useFarmaData = () => {
             break;
           }
           case 'REQUEST_SYNC': {
+            const snap = latestSyncDataRef.current;
             broadcastSyncEvent('PROVIDE_SYNC', {
-              medications,
-              customers,
-              sales,
-              purchases,
-              suppliers,
-              staff,
-              pharmacyInfo,
-              discountPlans
+              medications: snap.medications,
+              customers: snap.customers,
+              sales: snap.sales,
+              purchases: snap.purchases,
+              suppliers: snap.suppliers,
+              staff: snap.staff,
+              stockTransfers: snap.stockTransfers,
+              pharmacyInfo: snap.pharmacyInfo,
+              discountPlans: snap.discountPlans,
+              currency: snap.currency,
+              businessQR: snap.businessQR
             });
             break;
           }
@@ -423,13 +454,28 @@ export const useFarmaData = () => {
                 setSuppliers(cleanedSuppliers);
                 try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(cleanedSuppliers)); } catch {}
               }
+              if (Array.isArray(msg.payload.stockTransfers)) {
+                setStockTransfers(msg.payload.stockTransfers);
+                try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(msg.payload.stockTransfers)); } catch {}
+              }
               if (msg.payload.pharmacyInfo) {
                 setPharmacyInfo(msg.payload.pharmacyInfo);
-                try { localStorage.setItem('FARMA_INFO', JSON.stringify(msg.payload.pharmacyInfo)); } catch {}
+                try { localStorage.setItem('FARMA_PHARMACY_INFO', JSON.stringify(msg.payload.pharmacyInfo)); } catch {}
               }
               if (Array.isArray(msg.payload.discountPlans) && msg.payload.discountPlans.length > 0) {
                 setDiscountPlans(msg.payload.discountPlans);
                 try { localStorage.setItem('FARMA_DISCOUNTS', JSON.stringify(msg.payload.discountPlans)); } catch {}
+              }
+              if (msg.payload.currency && msg.payload.currency.symbol) {
+                setCurrency(msg.payload.currency);
+                try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(msg.payload.currency)); } catch {}
+              }
+              if (msg.payload.businessQR !== undefined) {
+                setBusinessQR(msg.payload.businessQR ?? null);
+                try {
+                  if (msg.payload.businessQR) localStorage.setItem('FARMA_QR', msg.payload.businessQR);
+                  else localStorage.removeItem('FARMA_QR');
+                } catch {}
               }
             }
             break;
@@ -439,16 +485,17 @@ export const useFarmaData = () => {
       } finally {
         setTimeout(() => {
           isHandlingRemoteSyncRef.current = false;
-        }, 300);
+          isApplyingRemoteRef.current = false;
+        }, 350);
       }
     }, (connected) => {
       setIsAutoSyncConnected(connected);
-    });
+    }, { disablePublicRelay: isCloudConnected });
 
     return () => {
       unsub();
     };
-  }, [medications, customers, sales, purchases, suppliers, pharmacyInfo, discountPlans]);
+  }, [isCloudConnected]);
 
   const [isCloudTableReady, setIsCloudTableReady] = useState<boolean | null>(null);
 
@@ -590,8 +637,21 @@ export const useFarmaData = () => {
             }
           } else if (broadcastType === 'CUSTOMER_ADDED' && broadcastPayload?.customer) {
             setCustomers(prev => prev.some(c => c.id === broadcastPayload.customer.id) ? prev : [...prev, broadcastPayload.customer]);
-          } else if (broadcastType === 'STAFF_UPDATED' && broadcastPayload?.staff) {
-            setStaff(broadcastPayload.staff);
+          } else if (broadcastType === 'STAFF_UPDATED' && Array.isArray(broadcastPayload?.staff)) {
+            setStaff(cleanDemoStaff(broadcastPayload.staff));
+          } else if (broadcastType === 'COLLECTION_UPDATED' && broadcastPayload?.collectionId) {
+            const colId = broadcastPayload.collectionId;
+            const colData = broadcastPayload.data;
+            if (colId === 'medications' && Array.isArray(colData)) setMedications(sortAlphabetical(colData));
+            else if (colId === 'customers' && Array.isArray(colData)) setCustomers(cleanDemoCustomers(colData));
+            else if (colId === 'sales' && Array.isArray(colData)) setSales(cleanDemoSales(colData));
+            else if (colId === 'purchases' && Array.isArray(colData)) setPurchases(cleanDemoPurchases(colData));
+            else if (colId === 'suppliers' && Array.isArray(colData)) setSuppliers(cleanDemoSuppliers(colData));
+            else if (colId === 'stockTransfers' && Array.isArray(colData)) setStockTransfers(colData);
+            else if (colId === 'pharmacyInfo' && colData) setPharmacyInfo(colData);
+            else if (colId === 'discountPlans' && Array.isArray(colData)) setDiscountPlans(colData);
+            else if (colId === 'currency' && colData?.symbol) setCurrency(colData);
+            else if (colId === 'businessQR') setBusinessQR(colData ?? null);
           } else if (broadcastType === 'CLEAR_DEMO') {
             setMedications([]);
             setCustomers([]);
@@ -856,6 +916,58 @@ export const useFarmaData = () => {
       return updated;
     });
     broadcastSyncEvent('CUSTOMER_ADDED', { customer: patient });
+  };
+
+  const handleAddStaff = (newUser: User) => {
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+    setStaff(prev => {
+      if (prev.some(u => u.id === newUser.id || u.username.toLowerCase() === newUser.username.toLowerCase())) {
+        return prev;
+      }
+      const updated = [...prev, newUser];
+      try { localStorage.setItem('FARMA_STAFF', JSON.stringify(updated)); } catch {}
+      pushCollectionToSupabase('staff', updated);
+      broadcastSyncEvent('STAFF_UPDATED', { staff: updated });
+      return updated;
+    });
+  };
+
+  const handleUpdateStaff = (updatedUser: User) => {
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+    setStaff(prev => {
+      const updated = prev.map(u => u.id === updatedUser.id ? updatedUser : u);
+      try { localStorage.setItem('FARMA_STAFF', JSON.stringify(updated)); } catch {}
+      pushCollectionToSupabase('staff', updated);
+      broadcastSyncEvent('STAFF_UPDATED', { staff: updated });
+      return updated;
+    });
+  };
+
+  const handleDeleteStaff = (id: string) => {
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+    setStaff(prev => {
+      const updated = prev.filter(u => u.id !== id);
+      try { localStorage.setItem('FARMA_STAFF', JSON.stringify(updated)); } catch {}
+      pushCollectionToSupabase('staff', updated);
+      broadcastSyncEvent('STAFF_UPDATED', { staff: updated });
+      return updated;
+    });
+  };
+
+  const syncStaffFromCloud = async (): Promise<User[]> => {
+    const res = await pullAllFromSupabase();
+    if (res.success && res.data?.staff && Array.isArray(res.data.staff) && res.data.staff.length > 0) {
+      const cleaned = cleanDemoStaff(res.data.staff);
+      isApplyingRemoteRef.current = true;
+      setStaff(cleaned);
+      try { localStorage.setItem('FARMA_STAFF', JSON.stringify(cleaned)); } catch {}
+      setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
+      return cleaned;
+    }
+    return [];
   };
 
   const handleCompleteSale = (
@@ -1466,13 +1578,15 @@ export const useFarmaData = () => {
         };
       }
 
-      // Verificar si la nube ya tiene datos (ej. cargados desde la PC) antes de subir datos desde un celular vacío
+      // Verificar si la nube ya tiene datos (ej. cargados desde la PC, incluyendo usuarios nuevos) antes de subir desde un equipo vacío
       const remote = await pullAllFromSupabase();
       const cloudHasMeds = Array.isArray(remote.data?.medications) && remote.data.medications.length > 0;
       const cloudHasSales = Array.isArray(remote.data?.sales) && remote.data.sales.length > 0;
-      const localIsEmpty = medications.length === 0 && sales.length === 0 && customers.length === 0;
+      const cloudHasCustomers = Array.isArray(remote.data?.customers) && remote.data.customers.length > 0;
+      const cloudHasStaff = Array.isArray(remote.data?.staff) && remote.data.staff.length > 0;
+      const localIsEmpty = medications.length === 0 && sales.length === 0 && customers.length === 0 && staff.length <= DEFAULT_INITIAL_STAFF.length;
 
-      if (remote.success && remote.data && (cloudHasMeds || cloudHasSales) && localIsEmpty) {
+      if (remote.success && remote.data && (cloudHasMeds || cloudHasSales || cloudHasCustomers || cloudHasStaff) && localIsEmpty) {
         isApplyingRemoteRef.current = true;
         if (Array.isArray(remote.data.medications)) {
           const sorted = sortAlphabetical(remote.data.medications);
@@ -1625,6 +1739,10 @@ export const useFarmaData = () => {
     handleLogout,
     handleSwitchRole,
     handleAddPatient,
+    handleAddStaff,
+    handleUpdateStaff,
+    handleDeleteStaff,
+    syncStaffFromCloud,
     handleCompleteSale,
     handleRegisterPurchase,
     handleAddMedication,

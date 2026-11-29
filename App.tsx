@@ -20,7 +20,7 @@ import SystemNotificationBanner from '@/components/SystemNotificationBanner';
 import { SupabaseSetupModal } from '@/components/modals/SupabaseSetupModal';
 import { StockTransferModal } from '@/components/modals/StockTransferModal';
 import { SalesPulseWidget } from '@/components/widgets/SalesPulseWidget';
-import { getStoredSupabaseConfig, pullAllFromSupabase } from '@/services/supabaseService';
+import { getStoredSupabaseConfig } from '@/services/supabaseService';
 import { canUserAccessSection } from '@/types';
 import { Database } from 'lucide-react';
 
@@ -57,6 +57,10 @@ const AppContent: React.FC = () => {
     handleLogout,
     handleSwitchRole,
     handleAddPatient,
+    handleAddStaff,
+    handleUpdateStaff,
+    handleDeleteStaff,
+    syncStaffFromCloud,
     handleCompleteSale,
     handleRegisterPurchase,
     handleAddMedication,
@@ -118,14 +122,7 @@ const AppContent: React.FC = () => {
       <Login 
         onLogin={handleLogin} 
         staff={staff} 
-        onRefreshStaff={async () => {
-          const res = await pullAllFromSupabase();
-          if (res.success && res.data?.staff && Array.isArray(res.data.staff) && res.data.staff.length > 0) {
-            setStaff(res.data.staff);
-            return res.data.staff;
-          }
-          return [];
-        }}
+        onRefreshStaff={syncStaffFromCloud}
       />
     );
   }
@@ -306,9 +303,9 @@ const AppContent: React.FC = () => {
               canUserAccessSection(currentUser, 'STAFF') ? (
                 <StaffManager 
                   staff={staff} 
-                  onAdd={(u) => setStaff(prev => [...prev, u])} 
-                  onUpdate={(u) => setStaff(prev => prev.map(x => x.id === u.id ? u : x))} 
-                  onDelete={(id) => setStaff(prev => prev.filter(x => x.id !== id))}
+                  onAdd={handleAddStaff} 
+                  onUpdate={handleUpdateStaff} 
+                  onDelete={handleDeleteStaff}
                   sales={sales}
                   currentUserRole={currentUser.role}
                 />

@@ -4,7 +4,7 @@
  * Sincroniza en tiempo real las 4 computadoras en Vercel a través de canales SSE seguros.
  */
 
-import { broadcastViaSupabase } from './supabaseService';
+import { broadcastViaSupabase, getSupabaseClient } from './supabaseService';
 
 export interface SyncMessage {
   type: 
@@ -98,7 +98,12 @@ export const broadcastSyncEvent = async (type: SyncMessage['type'], payload: any
     console.debug('Supabase broadcast error:', e);
   }
 
-  // 3. Transmitir por canal de red en la nube secundario (fallback)
+  // 3. Si Supabase ya está configurado, usar únicamente BroadcastChannel local + Supabase Realtime (aislado por proyecto)
+  if (getSupabaseClient()) {
+    return true;
+  }
+
+  // 4. Transmitir por canal de red en la nube secundario (solo cuando no hay Supabase configurado)
   try {
     const response = await fetch(`https://ntfy.sh/${room}`, {
       method: 'POST',
@@ -123,10 +128,12 @@ export const broadcastSyncEvent = async (type: SyncMessage['type'], payload: any
  */
 export const startAutoSyncListener = (
   onRemoteEvent: (message: SyncMessage) => void,
-  onConnectionStatusChange?: (connected: boolean) => void
+  onConnectionStatusChange?: (connected: boolean) => void,
+  options?: { disablePublicRelay?: boolean }
 ): (() => void) => {
   const room = getSyncRoom();
   currentRoom = room;
+  const disablePublicRelay = Boolean(options?.disablePublicRelay || getSupabaseClient());
 
   const processedMessageIds = new Set<string>();
 
@@ -240,7 +247,11 @@ export const startAutoSyncListener = (
     }
   };
 
-  connect();
+  if (disablePublicRelay) {
+    onConnectionStatusChange?.(true);
+  } else {
+    connect();
+  }
 
   return () => {
     clearTimeout(reconnectTimer);
