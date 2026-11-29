@@ -459,27 +459,27 @@ export const useFarmaData = () => {
           return;
         }
         isApplyingRemoteRef.current = true;
-        if (Array.isArray(res.data.medications) && res.data.medications.length > 0) {
+        if (Array.isArray(res.data.medications)) {
           const cleaned = sortAlphabetical(res.data.medications);
           setMedications(cleaned);
           try { localStorage.setItem('FARMA_MEDS', JSON.stringify(cleaned)); } catch {}
         }
-        if (Array.isArray(res.data.customers) && res.data.customers.length > 0) {
+        if (Array.isArray(res.data.customers)) {
           const cleaned = cleanDemoCustomers(res.data.customers);
           setCustomers(cleaned);
           try { localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(cleaned)); } catch {}
         }
-        if (Array.isArray(res.data.sales) && res.data.sales.length > 0) {
+        if (Array.isArray(res.data.sales)) {
           const cleaned = cleanDemoSales(res.data.sales);
           setSales(cleaned);
           try { localStorage.setItem('FARMA_SALES', JSON.stringify(cleaned)); } catch {}
         }
-        if (Array.isArray(res.data.suppliers) && res.data.suppliers.length > 0) {
+        if (Array.isArray(res.data.suppliers)) {
           const cleaned = cleanDemoSuppliers(res.data.suppliers);
           setSuppliers(cleaned);
           try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(cleaned)); } catch {}
         }
-        if (Array.isArray(res.data.purchases) && res.data.purchases.length > 0) {
+        if (Array.isArray(res.data.purchases)) {
           const cleaned = cleanDemoPurchases(res.data.purchases);
           setPurchases(cleaned);
           try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(cleaned)); } catch {}
@@ -494,6 +494,21 @@ export const useFarmaData = () => {
         }
         if (Array.isArray(res.data.discountPlans) && res.data.discountPlans.length > 0) {
           setDiscountPlans(res.data.discountPlans);
+        }
+        if (Array.isArray(res.data.stockTransfers)) {
+          setStockTransfers(res.data.stockTransfers);
+          try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(res.data.stockTransfers)); } catch {}
+        }
+        if (res.data.currency && res.data.currency.symbol) {
+          setCurrency(res.data.currency);
+          try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(res.data.currency)); } catch {}
+        }
+        if (res.data.businessQR !== undefined) {
+          setBusinessQR(res.data.businessQR);
+          try {
+            if (res.data.businessQR) localStorage.setItem('FARMA_QR', res.data.businessQR);
+            else localStorage.removeItem('FARMA_QR');
+          } catch {}
         }
         setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
         setIsCloudConnected(true);
@@ -531,6 +546,12 @@ export const useFarmaData = () => {
           setPharmacyInfo(data);
         } else if (collectionId === 'discountPlans' && Array.isArray(data)) {
           setDiscountPlans(data);
+        } else if (collectionId === 'stockTransfers' && Array.isArray(data)) {
+          setStockTransfers(data);
+        } else if (collectionId === 'currency' && data?.symbol) {
+          setCurrency(data);
+        } else if (collectionId === 'businessQR') {
+          setBusinessQR(data ?? null);
         }
         setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
         setTimeout(() => {
@@ -599,7 +620,7 @@ export const useFarmaData = () => {
                 return s1 !== s2 ? cleaned : prev;
               });
             }
-            if (Array.isArray(res.data.medications) && res.data.medications.length > 0) {
+            if (Array.isArray(res.data.medications)) {
               const cleaned = sortAlphabetical(res.data.medications);
               setMedications(prev => {
                 const s1 = JSON.stringify(prev);
@@ -607,7 +628,7 @@ export const useFarmaData = () => {
                 return s1 !== s2 ? cleaned : prev;
               });
             }
-            if (Array.isArray(res.data.sales) && res.data.sales.length > 0) {
+            if (Array.isArray(res.data.sales)) {
               const cleaned = cleanDemoSales(res.data.sales);
               setSales(prev => {
                 const s1 = JSON.stringify(prev);
@@ -615,7 +636,7 @@ export const useFarmaData = () => {
                 return s1 !== s2 ? cleaned : prev;
               });
             }
-            if (Array.isArray(res.data.customers) && res.data.customers.length > 0) {
+            if (Array.isArray(res.data.customers)) {
               const cleaned = cleanDemoCustomers(res.data.customers);
               setCustomers(prev => {
                 const s1 = JSON.stringify(prev);
@@ -623,7 +644,7 @@ export const useFarmaData = () => {
                 return s1 !== s2 ? cleaned : prev;
               });
             }
-            if (Array.isArray(res.data.suppliers) && res.data.suppliers.length > 0) {
+            if (Array.isArray(res.data.suppliers)) {
               const cleaned = cleanDemoSuppliers(res.data.suppliers);
               setSuppliers(prev => {
                 const s1 = JSON.stringify(prev);
@@ -631,13 +652,44 @@ export const useFarmaData = () => {
                 return s1 !== s2 ? cleaned : prev;
               });
             }
-            if (Array.isArray(res.data.purchases) && res.data.purchases.length > 0) {
+            if (Array.isArray(res.data.purchases)) {
               const cleaned = cleanDemoPurchases(res.data.purchases);
               setPurchases(prev => {
                 const s1 = JSON.stringify(prev);
                 const s2 = JSON.stringify(cleaned);
                 return s1 !== s2 ? cleaned : prev;
               });
+            }
+            if (Array.isArray(res.data.stockTransfers)) {
+              setStockTransfers(prev => {
+                const s1 = JSON.stringify(prev);
+                const s2 = JSON.stringify(res.data!.stockTransfers);
+                return s1 !== s2 ? res.data!.stockTransfers : prev;
+              });
+            }
+            if (res.data.pharmacyInfo && typeof res.data.pharmacyInfo === 'object') {
+              setPharmacyInfo(prev => {
+                const s1 = JSON.stringify(prev);
+                const s2 = JSON.stringify(res.data!.pharmacyInfo);
+                return s1 !== s2 ? res.data!.pharmacyInfo : prev;
+              });
+            }
+            if (Array.isArray(res.data.discountPlans) && res.data.discountPlans.length > 0) {
+              setDiscountPlans(prev => {
+                const s1 = JSON.stringify(prev);
+                const s2 = JSON.stringify(res.data!.discountPlans);
+                return s1 !== s2 ? res.data!.discountPlans : prev;
+              });
+            }
+            if (res.data.currency && res.data.currency.symbol) {
+              setCurrency(prev => {
+                const s1 = JSON.stringify(prev);
+                const s2 = JSON.stringify(res.data!.currency);
+                return s1 !== s2 ? res.data!.currency : prev;
+              });
+            }
+            if (res.data.businessQR !== undefined) {
+              setBusinessQR(prev => (prev !== res.data!.businessQR ? res.data!.businessQR : prev));
             }
           }
         }).catch(() => {});
@@ -648,7 +700,7 @@ export const useFarmaData = () => {
       unsub();
       clearInterval(pollTimer);
     };
-  }, []);
+  }, [isCloudConnected]);
 
   // Persistence Effects (Local Storage + Cloud Auto-Push garantizado)
   useEffect(() => {
@@ -716,9 +768,28 @@ export const useFarmaData = () => {
     }
   }, [purchases]);
 
+  const isFirstMountCurrency = useRef(true);
   useEffect(() => {
     try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(currency)); } catch {}
+    if (isFirstMountCurrency.current) { isFirstMountCurrency.current = false; return; }
+    if (!isApplyingRemoteRef.current) {
+      lastMutationAtRef.current = Date.now();
+      pushCollectionToSupabase('currency', currency);
+    }
   }, [currency]);
+
+  const isFirstMountQR = useRef(true);
+  useEffect(() => {
+    try {
+      if (businessQR) localStorage.setItem('FARMA_QR', businessQR);
+      else localStorage.removeItem('FARMA_QR');
+    } catch {}
+    if (isFirstMountQR.current) { isFirstMountQR.current = false; return; }
+    if (!isApplyingRemoteRef.current) {
+      lastMutationAtRef.current = Date.now();
+      pushCollectionToSupabase('businessQR', businessQR);
+    }
+  }, [businessQR]);
 
   const isFirstMountInfo = useRef(true);
   useEffect(() => {
@@ -1079,6 +1150,7 @@ export const useFarmaData = () => {
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
     pushCollectionToSupabase('medications', updatedMeds);
+    pushCollectionToSupabase('stockTransfers', [newTransfer, ...stockTransfers]);
 
     broadcastSyncEvent('STOCK_TRANSFERRED', { transfer: newTransfer, updatedMeds });
 
@@ -1266,8 +1338,11 @@ export const useFarmaData = () => {
   };
 
   const handleClearAllInventory = () => {
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
     setMedications([]);
-    localStorage.setItem('FARMA_MEDS', JSON.stringify([]));
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify([])); } catch {}
+    pushCollectionToSupabase('medications', []);
     broadcastSyncEvent('MEDS_BATCH_ADDED', { newMeds: [] });
   };
 
@@ -1371,8 +1446,84 @@ export const useFarmaData = () => {
 
   const handleConnectCloud = async (url: string, anonKey: string) => {
     try {
+      const testRes = await testSupabaseConnection(url, anonKey);
+      if (!testRes.success) {
+        return { success: false, message: testRes.message };
+      }
+
       saveSupabaseCredentials(url, anonKey);
       setIsCloudConnected(true);
+      setIsCloudTableReady(testRes.tableReady);
+
+      if (!testRes.tableReady) {
+        return {
+          success: false,
+          message: 'Credenciales guardadas, pero falta crear la tabla "farma_sync" en Supabase (ejecuta el script SQL en el SQL Editor).'
+        };
+      }
+
+      // Verificar si la nube ya tiene datos (ej. cargados desde la PC) antes de subir datos desde un celular vacío
+      const remote = await pullAllFromSupabase();
+      const cloudHasMeds = Array.isArray(remote.data?.medications) && remote.data.medications.length > 0;
+      const cloudHasSales = Array.isArray(remote.data?.sales) && remote.data.sales.length > 0;
+      const localIsEmpty = medications.length === 0 && sales.length === 0 && customers.length === 0;
+
+      if (remote.success && remote.data && (cloudHasMeds || cloudHasSales) && localIsEmpty) {
+        isApplyingRemoteRef.current = true;
+        if (Array.isArray(remote.data.medications)) {
+          const sorted = sortAlphabetical(remote.data.medications);
+          setMedications(sorted);
+          try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+        }
+        if (Array.isArray(remote.data.customers)) {
+          const cleaned = cleanDemoCustomers(remote.data.customers);
+          setCustomers(cleaned);
+          try { localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(cleaned)); } catch {}
+        }
+        if (Array.isArray(remote.data.sales)) {
+          const cleaned = cleanDemoSales(remote.data.sales);
+          setSales(cleaned);
+          try { localStorage.setItem('FARMA_SALES', JSON.stringify(cleaned)); } catch {}
+        }
+        if (Array.isArray(remote.data.suppliers)) {
+          const cleaned = cleanDemoSuppliers(remote.data.suppliers);
+          setSuppliers(cleaned);
+          try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(cleaned)); } catch {}
+        }
+        if (Array.isArray(remote.data.purchases)) {
+          const cleaned = cleanDemoPurchases(remote.data.purchases);
+          setPurchases(cleaned);
+          try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(cleaned)); } catch {}
+        }
+        if (Array.isArray(remote.data.staff) && remote.data.staff.length > 0) {
+          const cleaned = cleanDemoStaff(remote.data.staff);
+          setStaff(cleaned);
+          try { localStorage.setItem('FARMA_STAFF', JSON.stringify(cleaned)); } catch {}
+        }
+        if (remote.data.pharmacyInfo) {
+          setPharmacyInfo(remote.data.pharmacyInfo);
+        }
+        if (Array.isArray(remote.data.discountPlans) && remote.data.discountPlans.length > 0) {
+          setDiscountPlans(remote.data.discountPlans);
+        }
+        if (Array.isArray(remote.data.stockTransfers)) {
+          setStockTransfers(remote.data.stockTransfers);
+        }
+        if (remote.data.currency && remote.data.currency.symbol) {
+          setCurrency(remote.data.currency);
+        }
+        if (remote.data.businessQR !== undefined) {
+          setBusinessQR(remote.data.businessQR);
+        }
+        const nowStr = new Date().toLocaleTimeString('es-ES');
+        setCloudLastSync(nowStr);
+        setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
+        return {
+          success: true,
+          message: `¡Conectado! Se descargaron ${remote.data.medications?.length || 0} medicamentos y ${remote.data.sales?.length || 0} ventas desde Supabase.`
+        };
+      }
+
       return await handleManualCloudSync();
     } catch (err: any) {
       return { success: false, message: err.message || 'Error al conectar con Supabase.' };
@@ -1394,8 +1545,12 @@ export const useFarmaData = () => {
         pushCollectionToSupabase('sales', sales),
         pushCollectionToSupabase('suppliers', suppliers),
         pushCollectionToSupabase('purchases', purchases),
+        pushCollectionToSupabase('staff', staff),
+        pushCollectionToSupabase('stockTransfers', stockTransfers),
         pushCollectionToSupabase('pharmacyInfo', pharmacyInfo),
-        pushCollectionToSupabase('discountPlans', discountPlans)
+        pushCollectionToSupabase('discountPlans', discountPlans),
+        pushCollectionToSupabase('currency', currency),
+        pushCollectionToSupabase('businessQR', businessQR)
       ]);
       const nowStr = new Date().toLocaleTimeString('es-ES');
       setCloudLastSync(nowStr);
