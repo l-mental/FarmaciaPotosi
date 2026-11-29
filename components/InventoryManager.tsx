@@ -24,6 +24,12 @@ import {
   MedicationPreset
 } from '@/services/commonMeds';
 import { generateVademecumMedications, VADEMECUM_RAW_CATALOG } from '@/services/vademecumData';
+import ExcelImportModal from '@/components/modals/ExcelImportModal';
+import {
+  parseExcelFileToRawSheets,
+  isFullTemplateSheet,
+  ParsedExcelSheet
+} from '@/services/excelImportHelper';
 
 interface InventoryManagerProps {
   medications: Medication[];
@@ -64,6 +70,15 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [importModeModal, setImportModeModal] = useState<{ isOpen: boolean; pendingMeds: Medication[] }>({
     isOpen: false,
     pendingMeds: []
+  });
+  const [smartExcelWizard, setSmartExcelWizard] = useState<{
+    isOpen: boolean;
+    fileName: string;
+    sheets: ParsedExcelSheet[];
+  }>({
+    isOpen: false,
+    fileName: '',
+    sheets: []
   });
 
   // Sort Order State - Default ALWAYS Alphabetical Order (A-Z) as requested
@@ -166,14 +181,110 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
     ? canUserEditInventory(currentUser) 
     : (currentUserRole === 'ADMIN' || currentUserRole === 'PHARMACIST');
 
-  // Excel import supporting 1 or 2 sheets (Por_Caja and Solo_Unidades) and differential 'Tipo' column
-  const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleConfirmSmartExcelImport = (
+    importedMeds: Medication[],
+    mode: 'MERGE' | 'REPLACE'
+  ) => {
+    if (importedMeds.length === 0) {
+      showToast('No se encontraron medicamentos válidos para importar.');
+      setSmartExcelWizard({ isOpen: false, fileName: '', sheets: [] });
+      return;
+    }
+
+    const boxCount = importedMeds.filter((m) => !m.isUnitOnly).length;
+    const unitCount = importedMeds.filter((m) => m.isUnitOnly).length;
+
+    if (mode === 'REPLACE') {
+      if (onReplaceAll) {
+        onReplaceAll(importedMeds);
+      } else {
+        importedMeds.forEach((m) => onAdd(m));
+      }
+      showToast(
+        `¡Inventario reemplazado! ${importedMeds.length} productos cargados (${boxCount} por caja, ${unitCount} por unidad).`
+      );
+    } else if (medications.length > 0 && onReplaceAll) {
+      const mergedMap = new Map<string, Medication>();
+      medications.forEach((existing) => {
+        mergedMap.set(existing.name.trim().toLowerCase(), existing);
+      });
+      let addedCount = 0;
+      let updatedCount = 0;
+      importedMeds.forEach((inc) => {
+        const key = inc.name.trim().toLowerCase();
+        const existing = mergedMap.get(key);
+        if (existing) {
+          updatedCount++;
+          mergedMap.set(key, {
+            ...existing,
+            laboratory:
+              inc.laboratory && inc.laboratory !== 'Genérico'
+                ? inc.laboratory
+                : existing.laboratory,
+            priceBox: inc.priceBox > 0 ? inc.priceBox : existing.priceBox,
+            priceUnit: inc.priceUnit > 0 ? inc.priceUnit : existing.priceUnit,
+            costPriceBox:
+              (inc.costPriceBox || 0) > 0 ? inc.costPriceBox : existing.costPriceBox,
+            costPriceUnit:
+              (inc.costPriceUnit || 0) > 0 ? inc.costPriceUnit : existing.costPriceUnit
+          });
+        } else {
+          addedCount++;
+          mergedMap.set(key, inc);
+        }
+      });
+      onReplaceAll(Array.from(mergedMap.values()));
+      showToast(
+        `¡Importación exitosa! ${addedCount} nuevos agregados y ${updatedCount} actualizados (${boxCount} por caja, ${unitCount} por unidad).`
+      );
+    } else if (onBatchAdd) {
+      onBatchAdd(importedMeds);
+      showToast(
+        `¡Importación exitosa! ${importedMeds.length} productos cargados (${boxCount} por caja, ${unitCount} por unidad).`
+      );
+    } else {
+      importedMeds.forEach((m) => onAdd(m));
+      showToast(`¡Importación exitosa! ${importedMeds.length} productos cargados.`);
+    }
+
+    setSmartExcelWizard({ isOpen: false, fileName: '', sheets: [] });
+  };
+
+  // Excel import supporting BOTH full 2-sheet templates AND simple 2-column catalogs (Name + Laboratory without headers)
+  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!canManageInventory) {
-      alert('Acceso restringido: Los cajeros no pueden manipular ni importar inventarios.');
+      showToast('Acceso restringido: Los cajeros no pueden manipular ni importar inventarios.');
       return;
     }
     const file = e.target.files?.[0];
     if (!file) return;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
+    try {
+      const rawSheets = await parseExcelFileToRawSheets(file);
+      if (rawSheets.length === 0) {
+        showToast('El archivo Excel está vacío o no contiene filas legibles.');
+        return;
+      }
+
+      const usesFullTemplate = rawSheets.some((s) =>
+        isFullTemplateSheet(s.rows[0] || [])
+      );
+
+      // Si es un Excel simple (ej. 2 columnas: Nombre + Laboratorio, con o sin títulos), abrir el asistente visual
+      if (!usesFullTemplate) {
+        setSmartExcelWizard({
+          isOpen: true,
+          fileName: file.name,
+          sheets: rawSheets
+        });
+        return;
+      }
+    } catch (inspectErr) {
+      console.error(inspectErr);
+      showToast('No se pudo leer el archivo Excel. Verifique que sea .xlsx, .xls o .csv válido.');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (evt) => {
@@ -1353,13 +1464,13 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   type="file" 
                   ref={fileInputRef} 
                   onChange={handleImportExcel} 
-                  accept=".xlsx, .xls" 
+                  accept=".xlsx, .xls, .csv" 
                   className="hidden" 
                 />
                 <button 
                   onClick={() => fileInputRef.current?.click()}
-                  className="bg-white border border-slate-200 text-slate-600 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 transition-all text-xs shadow-sm active:scale-95"
-                  title="Importar hasta 2,000 medicamentos desde Excel"
+                  className="bg-white border border-slate-200 text-slate-600 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 transition-all text-xs shadow-sm active:scale-95 cursor-pointer"
+                  title="Importar Excel (.xlsx, .xls, .csv) — compatible con listas simples de 2 columnas (2,000+ productos)"
                 >
                   <Upload className="w-3.5 h-3.5 text-emerald-600"/> 
                   <span className="hidden md:inline">Importar Excel</span>
@@ -3763,6 +3874,21 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </div>
             </div>
           </div>
+        )}
+
+        {/* SMART EXCEL IMPORT WIZARD MODAL (2-Column / Custom 2,000+ Products) */}
+        {smartExcelWizard.isOpen && (
+          <ExcelImportModal
+            isOpen={smartExcelWizard.isOpen}
+            fileName={smartExcelWizard.fileName}
+            sheets={smartExcelWizard.sheets}
+            existingCount={medications.length}
+            currencySymbol={currencySymbol}
+            primaryBranchName={pharmacyInfo?.commercialName || 'Sucursal Central (Principal)'}
+            secondaryBranchName="Sucursal 2 (Norte)"
+            onClose={() => setSmartExcelWizard({ isOpen: false, fileName: '', sheets: [] })}
+            onConfirmImport={handleConfirmSmartExcelImport}
+          />
         )}
       </div>
     </div>
