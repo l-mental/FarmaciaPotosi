@@ -9,6 +9,8 @@ import {
   removeSupabaseCredentials, 
   testSupabaseConnection, 
   pushCollectionToSupabase, 
+  pullCollectionFromSupabase,
+  pushMedicationsMergedToSupabase,
   pullAllFromSupabase, 
   subscribeToRealtimeChanges,
   checkSupabaseTableReady,
@@ -294,6 +296,135 @@ export const useFarmaData = () => {
     businessQR
   };
 
+  const syncCentralBranchStock = (med: Medication, newUnits: number, newBoxes: number): Medication => {
+    if (!med.branchStock || typeof med.branchStock !== 'object') return med;
+    const keys = Object.keys(med.branchStock);
+    const centralKey =
+      keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+    return {
+      ...med,
+      branchStock: {
+        ...med.branchStock,
+        [centralKey]: { boxes: newBoxes, units: newUnits }
+      }
+    };
+  };
+
+  const mergeRemoteMedications = (
+    local: Medication[],
+    remote: Medication[],
+    protectRecentMs = 15000
+  ): Medication[] => {
+    const now = Date.now();
+    const localMap = new Map<string, Medication>();
+    for (const item of local) {
+      if (item && item.id) localMap.set(String(item.id), item);
+    }
+
+    const resultMap = new Map<string, Medication>();
+    for (const rItem of remote) {
+      if (!rItem || !rItem.id) continue;
+      const key = String(rItem.id);
+      const lItem = localMap.get(key);
+      if (
+        lItem &&
+        typeof lItem.updatedAt === 'number' &&
+        now - lItem.updatedAt < protectRecentMs &&
+        lItem.updatedAt > (rItem.updatedAt || 0)
+      ) {
+        resultMap.set(key, lItem);
+      } else {
+        resultMap.set(key, rItem);
+      }
+    }
+
+    // Conservar medicamentos recién creados en los últimos segundos mientras termina la subida
+    for (const lItem of local) {
+      if (!lItem || !lItem.id) continue;
+      const key = String(lItem.id);
+      if (
+        !resultMap.has(key) &&
+        typeof lItem.updatedAt === 'number' &&
+        now - lItem.updatedAt < protectRecentMs
+      ) {
+        resultMap.set(key, lItem);
+      }
+    }
+
+    return sortAlphabetical(Array.from(resultMap.values()));
+  };
+
+  const applyMedItemsSync = (upserted?: Medication[], deletedIds?: string[]) => {
+    setMedications(prev => {
+      const byId = new Map<string, Medication>();
+      for (const m of prev) {
+        if (m && m.id) byId.set(String(m.id), m);
+      }
+      if (Array.isArray(deletedIds)) {
+        for (const id of deletedIds) {
+          byId.delete(String(id));
+        }
+      }
+      if (Array.isArray(upserted)) {
+        for (const incoming of upserted) {
+          if (!incoming || !incoming.id) continue;
+          const key = String(incoming.id);
+          const existing = byId.get(key);
+          const existingTs = typeof existing?.updatedAt === 'number' ? existing.updatedAt : 0;
+          const incomingTs = typeof incoming?.updatedAt === 'number' ? incoming.updatedAt : Date.now();
+          if (!existing || incomingTs >= existingTs) {
+            byId.set(key, incoming);
+          }
+        }
+      }
+      const next = sortAlphabetical(Array.from(byId.values()));
+      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
+  const syncMedsWithCloudAndBroadcast = (params: {
+    upserted?: Medication[];
+    deletedIds?: string[];
+    replaceAll?: Medication[];
+    localNext: Medication[];
+  }) => {
+    // 1. Broadcast ligero inmediato (<50KB) para que las otras PCs actualicen el stock al instante
+    if (params.replaceAll !== undefined) {
+      broadcastSyncEvent('COLLECTION_PING', { collectionId: 'medications', timestamp: Date.now() });
+    } else if (
+      (params.upserted && params.upserted.length > 0 && params.upserted.length <= 40) ||
+      (params.deletedIds && params.deletedIds.length > 0)
+    ) {
+      broadcastSyncEvent('MED_ITEMS_SYNC', {
+        upserted: params.upserted,
+        deletedIds: params.deletedIds
+      });
+    } else {
+      broadcastSyncEvent('COLLECTION_PING', { collectionId: 'medications', timestamp: Date.now() });
+    }
+
+    // 2. Push con lectura previa y mezcla (Pull-Merge-Push) para NUNCA sobrescribir stock actualizado desde otra PC
+    pushMedicationsMergedToSupabase({
+      upserted: params.upserted,
+      deletedIds: params.deletedIds,
+      replaceAll: params.replaceAll,
+      localFallback: params.localNext
+    }).then(res => {
+      if (res.success && Array.isArray(res.merged)) {
+        const currentStr = JSON.stringify(latestSyncDataRef.current.medications);
+        const mergedStr = JSON.stringify(res.merged);
+        if (currentStr !== mergedStr) {
+          isApplyingRemoteRef.current = true;
+          setMedications(res.merged);
+          try { localStorage.setItem('FARMA_MEDS', mergedStr); } catch {}
+          setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
+        }
+        setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
+      }
+    }).catch(() => {});
+  };
+
   // Automatic Real-Time Listener (local BroadcastChannel + fallback relay only when Supabase is not configured)
   useEffect(() => {
     const unsub = startAutoSyncListener((msg) => {
@@ -310,10 +441,53 @@ export const useFarmaData = () => {
                 return nextSales;
               });
             }
-            if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
-              const sorted = sortAlphabetical(msg.payload.updatedMeds);
-              setMedications(sorted);
-              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
+            } else if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.updatedMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
+            }
+            break;
+          }
+          case 'SALE_VOIDED': {
+            if (msg.payload?.updatedSale) {
+              setSales(prev => {
+                const nextSales = prev.map(s => s.id === msg.payload.updatedSale.id ? msg.payload.updatedSale : s);
+                try { localStorage.setItem('FARMA_SALES', JSON.stringify(nextSales)); } catch {}
+                return nextSales;
+              });
+            }
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
+            } else if (Array.isArray(msg.payload?.updatedMeds)) {
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.updatedMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
+            }
+            break;
+          }
+          case 'STOCK_TRANSFERRED': {
+            if (msg.payload?.transfer) {
+              setStockTransfers(prev => {
+                if (prev.some(t => t.id === msg.payload.transfer.id)) return prev;
+                const next = [msg.payload.transfer, ...prev];
+                try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(next)); } catch {}
+                return next;
+              });
+            }
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
+            } else if (Array.isArray(msg.payload?.updatedMeds)) {
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.updatedMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
             }
             break;
           }
@@ -326,10 +500,14 @@ export const useFarmaData = () => {
                 return nextPurchases;
               });
             }
-            if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
-              const sorted = sortAlphabetical(msg.payload.updatedMeds);
-              setMedications(sorted);
-              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
+            } else if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.updatedMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
             }
             break;
           }
@@ -344,30 +522,50 @@ export const useFarmaData = () => {
             }
             break;
           }
+          case 'MED_ITEMS_SYNC': {
+            applyMedItemsSync(msg.payload?.upserted, msg.payload?.deletedIds);
+            break;
+          }
+          case 'COLLECTION_PING': {
+            if (msg.payload?.collectionId === 'medications') {
+              pullCollectionFromSupabase('medications').then(res => {
+                if (res.success && Array.isArray(res.data)) {
+                  isApplyingRemoteRef.current = true;
+                  setMedications(prev => {
+                    const merged = mergeRemoteMedications(prev, res.data);
+                    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                    return merged;
+                  });
+                  setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
+                }
+              }).catch(() => {});
+            }
+            break;
+          }
           case 'MED_DELETED': {
-            if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
+            if (msg.payload?.deletedId) {
+              applyMedItemsSync(undefined, [msg.payload.deletedId]);
+            } else if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
               const sorted = sortAlphabetical(msg.payload.updatedMeds);
               setMedications(sorted);
               try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
-            } else if (msg.payload?.deletedId) {
-              setMedications(prev => {
-                const filtered = prev.filter(m => m.id !== msg.payload.deletedId);
-                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(filtered)); } catch {}
-                return filtered;
-              });
             }
             break;
           }
           case 'MED_UPDATED':
           case 'MEDS_BATCH_ADDED': {
             if (msg.payload?.updatedMeds && Array.isArray(msg.payload.updatedMeds)) {
-              const sorted = sortAlphabetical(msg.payload.updatedMeds);
-              setMedications(sorted);
-              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.updatedMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
             } else if (msg.payload?.newMeds && Array.isArray(msg.payload.newMeds)) {
-              const sorted = sortAlphabetical(msg.payload.newMeds);
-              setMedications(sorted);
-              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, msg.payload.newMeds);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
             }
             break;
           }
@@ -499,78 +697,86 @@ export const useFarmaData = () => {
 
   const [isCloudTableReady, setIsCloudTableReady] = useState<boolean | null>(null);
 
+  const applyPulledCloudData = (remoteData: Record<string, any>) => {
+    isApplyingRemoteRef.current = true;
+    try {
+      if (Array.isArray(remoteData.staff) && remoteData.staff.length > 0) {
+        const cleaned = cleanDemoStaff(remoteData.staff);
+        setStaff(prev => (JSON.stringify(prev) !== JSON.stringify(cleaned) ? cleaned : prev));
+        try { localStorage.setItem('FARMA_STAFF', JSON.stringify(cleaned)); } catch {}
+      }
+      if (Array.isArray(remoteData.medications)) {
+        setMedications(prev => {
+          const merged = mergeRemoteMedications(prev, remoteData.medications);
+          const s1 = JSON.stringify(prev);
+          const s2 = JSON.stringify(merged);
+          if (s1 !== s2) {
+            try { localStorage.setItem('FARMA_MEDS', s2); } catch {}
+            return merged;
+          }
+          return prev;
+        });
+      }
+      if (Array.isArray(remoteData.sales)) {
+        const cleaned = cleanDemoSales(remoteData.sales);
+        setSales(prev => (JSON.stringify(prev) !== JSON.stringify(cleaned) ? cleaned : prev));
+        try { localStorage.setItem('FARMA_SALES', JSON.stringify(cleaned)); } catch {}
+      }
+      if (Array.isArray(remoteData.customers)) {
+        const cleaned = cleanDemoCustomers(remoteData.customers);
+        setCustomers(prev => (JSON.stringify(prev) !== JSON.stringify(cleaned) ? cleaned : prev));
+        try { localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(cleaned)); } catch {}
+      }
+      if (Array.isArray(remoteData.suppliers)) {
+        const cleaned = cleanDemoSuppliers(remoteData.suppliers);
+        setSuppliers(prev => (JSON.stringify(prev) !== JSON.stringify(cleaned) ? cleaned : prev));
+        try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(cleaned)); } catch {}
+      }
+      if (Array.isArray(remoteData.purchases)) {
+        const cleaned = cleanDemoPurchases(remoteData.purchases);
+        setPurchases(prev => (JSON.stringify(prev) !== JSON.stringify(cleaned) ? cleaned : prev));
+        try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(cleaned)); } catch {}
+      }
+      if (Array.isArray(remoteData.stockTransfers)) {
+        setStockTransfers(prev => (JSON.stringify(prev) !== JSON.stringify(remoteData.stockTransfers) ? remoteData.stockTransfers : prev));
+        try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(remoteData.stockTransfers)); } catch {}
+      }
+      if (remoteData.pharmacyInfo && typeof remoteData.pharmacyInfo === 'object') {
+        setPharmacyInfo(prev => (JSON.stringify(prev) !== JSON.stringify(remoteData.pharmacyInfo) ? remoteData.pharmacyInfo : prev));
+      }
+      if (Array.isArray(remoteData.discountPlans) && remoteData.discountPlans.length > 0) {
+        setDiscountPlans(prev => (JSON.stringify(prev) !== JSON.stringify(remoteData.discountPlans) ? remoteData.discountPlans : prev));
+      }
+      if (remoteData.currency && remoteData.currency.symbol) {
+        setCurrency(prev => (JSON.stringify(prev) !== JSON.stringify(remoteData.currency) ? remoteData.currency : prev));
+        try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(remoteData.currency)); } catch {}
+      }
+      if (remoteData.businessQR !== undefined) {
+        setBusinessQR(prev => (prev !== remoteData.businessQR ? remoteData.businessQR : prev));
+        try {
+          if (remoteData.businessQR) localStorage.setItem('FARMA_QR', remoteData.businessQR);
+          else localStorage.removeItem('FARMA_QR');
+        } catch {}
+      }
+      setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
+    } finally {
+      setTimeout(() => {
+        isApplyingRemoteRef.current = false;
+      }, 400);
+    }
+  };
+
   // Initial Cloud Load and Realtime Subscription (Universal: works on PC and Mobile without setup)
   useEffect(() => {
     setIsSyncingWithCloud(true);
 
     pullAllFromSupabase().then(res => {
       if (res.success && res.data && Object.keys(res.data).length > 0) {
-        if (Date.now() - lastMutationAtRef.current < 8000) {
-          isInitialLoadedRef.current = true;
-          return;
-        }
-        isApplyingRemoteRef.current = true;
-        if (Array.isArray(res.data.medications)) {
-          const cleaned = sortAlphabetical(res.data.medications);
-          setMedications(cleaned);
-          try { localStorage.setItem('FARMA_MEDS', JSON.stringify(cleaned)); } catch {}
-        }
-        if (Array.isArray(res.data.customers)) {
-          const cleaned = cleanDemoCustomers(res.data.customers);
-          setCustomers(cleaned);
-          try { localStorage.setItem('FARMA_CUSTOMERS', JSON.stringify(cleaned)); } catch {}
-        }
-        if (Array.isArray(res.data.sales)) {
-          const cleaned = cleanDemoSales(res.data.sales);
-          setSales(cleaned);
-          try { localStorage.setItem('FARMA_SALES', JSON.stringify(cleaned)); } catch {}
-        }
-        if (Array.isArray(res.data.suppliers)) {
-          const cleaned = cleanDemoSuppliers(res.data.suppliers);
-          setSuppliers(cleaned);
-          try { localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify(cleaned)); } catch {}
-        }
-        if (Array.isArray(res.data.purchases)) {
-          const cleaned = cleanDemoPurchases(res.data.purchases);
-          setPurchases(cleaned);
-          try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(cleaned)); } catch {}
-        }
-        if (Array.isArray(res.data.staff) && res.data.staff.length > 0) {
-          const cleaned = cleanDemoStaff(res.data.staff);
-          setStaff(cleaned);
-          try { localStorage.setItem('FARMA_STAFF', JSON.stringify(cleaned)); } catch {}
-        }
-        if (res.data.pharmacyInfo) {
-          setPharmacyInfo(res.data.pharmacyInfo);
-        }
-        if (Array.isArray(res.data.discountPlans) && res.data.discountPlans.length > 0) {
-          setDiscountPlans(res.data.discountPlans);
-        }
-        if (Array.isArray(res.data.stockTransfers)) {
-          setStockTransfers(res.data.stockTransfers);
-          try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(res.data.stockTransfers)); } catch {}
-        }
-        if (res.data.currency && res.data.currency.symbol) {
-          setCurrency(res.data.currency);
-          try { localStorage.setItem('FARMA_CURRENCY', JSON.stringify(res.data.currency)); } catch {}
-        }
-        if (res.data.businessQR !== undefined) {
-          setBusinessQR(res.data.businessQR);
-          try {
-            if (res.data.businessQR) localStorage.setItem('FARMA_QR', res.data.businessQR);
-            else localStorage.removeItem('FARMA_QR');
-          } catch {}
-        }
-        setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
+        applyPulledCloudData(res.data);
         setIsCloudConnected(true);
         setIsCloudTableReady(true);
-        setTimeout(() => {
-          isApplyingRemoteRef.current = false;
-          isInitialLoadedRef.current = true;
-        }, 350);
-      } else {
-        isInitialLoadedRef.current = true;
       }
+      isInitialLoadedRef.current = true;
     }).catch(err => {
       console.warn('Error al sincronizar con la nube al iniciar:', err);
       isInitialLoadedRef.current = true;
@@ -581,59 +787,108 @@ export const useFarmaData = () => {
     const unsub = subscribeToRealtimeChanges(
       (collectionId, data) => {
         isApplyingRemoteRef.current = true;
-        if (collectionId === 'medications' && Array.isArray(data)) {
-          setMedications(sortAlphabetical(data));
-        } else if (collectionId === 'customers' && Array.isArray(data)) {
-          setCustomers(cleanDemoCustomers(data));
-        } else if (collectionId === 'sales' && Array.isArray(data)) {
-          setSales(cleanDemoSales(data));
-        } else if (collectionId === 'purchases' && Array.isArray(data)) {
-          setPurchases(cleanDemoPurchases(data));
-        } else if (collectionId === 'suppliers' && Array.isArray(data)) {
-          setSuppliers(cleanDemoSuppliers(data));
-        } else if (collectionId === 'staff' && Array.isArray(data)) {
-          setStaff(cleanDemoStaff(data));
-        } else if (collectionId === 'pharmacyInfo') {
-          setPharmacyInfo(data);
-        } else if (collectionId === 'discountPlans' && Array.isArray(data)) {
-          setDiscountPlans(data);
-        } else if (collectionId === 'stockTransfers' && Array.isArray(data)) {
-          setStockTransfers(data);
-        } else if (collectionId === 'currency' && data?.symbol) {
-          setCurrency(data);
-        } else if (collectionId === 'businessQR') {
-          setBusinessQR(data ?? null);
+        try {
+          if (collectionId === 'medications' && Array.isArray(data)) {
+            setMedications(prev => {
+              const merged = mergeRemoteMedications(prev, data);
+              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+              return merged;
+            });
+          } else if (collectionId === 'customers' && Array.isArray(data)) {
+            setCustomers(cleanDemoCustomers(data));
+          } else if (collectionId === 'sales' && Array.isArray(data)) {
+            setSales(cleanDemoSales(data));
+          } else if (collectionId === 'purchases' && Array.isArray(data)) {
+            setPurchases(cleanDemoPurchases(data));
+          } else if (collectionId === 'suppliers' && Array.isArray(data)) {
+            setSuppliers(cleanDemoSuppliers(data));
+          } else if (collectionId === 'staff' && Array.isArray(data)) {
+            setStaff(cleanDemoStaff(data));
+          } else if (collectionId === 'pharmacyInfo') {
+            setPharmacyInfo(data);
+          } else if (collectionId === 'discountPlans' && Array.isArray(data)) {
+            setDiscountPlans(data);
+          } else if (collectionId === 'stockTransfers' && Array.isArray(data)) {
+            setStockTransfers(data);
+          } else if (collectionId === 'currency' && data?.symbol) {
+            setCurrency(data);
+          } else if (collectionId === 'businessQR') {
+            setBusinessQR(data ?? null);
+          }
+          setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
+        } finally {
+          setTimeout(() => {
+            isApplyingRemoteRef.current = false;
+          }, 400);
         }
-        setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
-        setTimeout(() => {
-          isApplyingRemoteRef.current = false;
-        }, 350);
       },
       (broadcastType, broadcastPayload) => {
-        // Recepción instantánea vía WebSocket (sin necesidad de tablas)
+        // Recepción instantánea vía WebSocket (deltas ligeros y pings)
         isApplyingRemoteRef.current = true;
         try {
-          if (broadcastType === 'MED_UPDATED' && broadcastPayload?.updatedMeds) {
-            setMedications(sortAlphabetical(broadcastPayload.updatedMeds));
+          if (broadcastType === 'MED_ITEMS_SYNC') {
+            applyMedItemsSync(broadcastPayload?.upserted, broadcastPayload?.deletedIds);
+          } else if (broadcastType === 'COLLECTION_PING' && broadcastPayload?.collectionId) {
+            const colId = broadcastPayload.collectionId;
+            pullCollectionFromSupabase(colId).then(res => {
+              if (res.success && Array.isArray(res.data) && colId === 'medications') {
+                isApplyingRemoteRef.current = true;
+                setMedications(prev => {
+                  const merged = mergeRemoteMedications(prev, res.data);
+                  try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                  return merged;
+                });
+                setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
+                setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
+              }
+            }).catch(() => {});
+          } else if (broadcastType === 'MED_UPDATED' && broadcastPayload?.updatedMeds) {
+            setMedications(prev => {
+              const merged = mergeRemoteMedications(prev, broadcastPayload.updatedMeds);
+              try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+              return merged;
+            });
           } else if (broadcastType === 'MED_DELETED') {
-            if (broadcastPayload?.updatedMeds) {
+            if (broadcastPayload?.deletedId) {
+              applyMedItemsSync(undefined, [broadcastPayload.deletedId]);
+            } else if (broadcastPayload?.updatedMeds) {
               setMedications(sortAlphabetical(broadcastPayload.updatedMeds));
-            } else if (broadcastPayload?.deletedId) {
-              setMedications(prev => prev.filter(m => m.id !== broadcastPayload.deletedId));
             }
           } else if (broadcastType === 'SALE_COMPLETED') {
             if (broadcastPayload?.sale) {
               setSales(prev => prev.some(s => s.id === broadcastPayload.sale.id) ? prev : [broadcastPayload.sale, ...prev]);
             }
-            if (broadcastPayload?.updatedMeds) {
-              setMedications(sortAlphabetical(broadcastPayload.updatedMeds));
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            } else if (broadcastPayload?.updatedMeds) {
+              setMedications(prev => mergeRemoteMedications(prev, broadcastPayload.updatedMeds));
+            }
+          } else if (broadcastType === 'SALE_VOIDED') {
+            if (broadcastPayload?.updatedSale) {
+              setSales(prev => prev.map(s => s.id === broadcastPayload.updatedSale.id ? broadcastPayload.updatedSale : s));
+            }
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            } else if (broadcastPayload?.updatedMeds) {
+              setMedications(prev => mergeRemoteMedications(prev, broadcastPayload.updatedMeds));
+            }
+          } else if (broadcastType === 'STOCK_TRANSFERRED') {
+            if (broadcastPayload?.transfer) {
+              setStockTransfers(prev => prev.some(t => t.id === broadcastPayload.transfer.id) ? prev : [broadcastPayload.transfer, ...prev]);
+            }
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            } else if (broadcastPayload?.updatedMeds) {
+              setMedications(prev => mergeRemoteMedications(prev, broadcastPayload.updatedMeds));
             }
           } else if (broadcastType === 'PURCHASE_REGISTERED') {
             if (broadcastPayload?.purchase) {
               setPurchases(prev => prev.some(p => p.id === broadcastPayload.purchase.id) ? prev : [broadcastPayload.purchase, ...prev]);
             }
-            if (broadcastPayload?.updatedMeds) {
-              setMedications(sortAlphabetical(broadcastPayload.updatedMeds));
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            } else if (broadcastPayload?.updatedMeds) {
+              setMedications(prev => mergeRemoteMedications(prev, broadcastPayload.updatedMeds));
             }
           } else if (broadcastType === 'CUSTOMER_ADDED' && broadcastPayload?.customer) {
             setCustomers(prev => prev.some(c => c.id === broadcastPayload.customer.id) ? prev : [...prev, broadcastPayload.customer]);
@@ -642,7 +897,13 @@ export const useFarmaData = () => {
           } else if (broadcastType === 'COLLECTION_UPDATED' && broadcastPayload?.collectionId) {
             const colId = broadcastPayload.collectionId;
             const colData = broadcastPayload.data;
-            if (colId === 'medications' && Array.isArray(colData)) setMedications(sortAlphabetical(colData));
+            if (colId === 'medications' && Array.isArray(colData)) {
+              setMedications(prev => {
+                const merged = mergeRemoteMedications(prev, colData);
+                try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+                return merged;
+              });
+            }
             else if (colId === 'customers' && Array.isArray(colData)) setCustomers(cleanDemoCustomers(colData));
             else if (colId === 'sales' && Array.isArray(colData)) setSales(cleanDemoSales(colData));
             else if (colId === 'purchases' && Array.isArray(colData)) setPurchases(cleanDemoPurchases(colData));
@@ -658,127 +919,61 @@ export const useFarmaData = () => {
             setSales([]);
             setPurchases([]);
           }
+          setCloudLastSync(new Date().toLocaleTimeString('es-ES'));
         } finally {
           setTimeout(() => {
             isApplyingRemoteRef.current = false;
-          }, 300);
+          }, 400);
         }
       }
     );
 
-    // Sondeo periódico cada 4.5 segundos para sincronizar automáticamente entre PC y celular
+    // Sondeo periódico cada 4 segundos + sincronización al volver a enfocar la pestaña/PC
+    const pullLatestQuietly = () => {
+      if (isApplyingRemoteRef.current) return;
+      pullAllFromSupabase().then(res => {
+        if (res.success && res.data && Object.keys(res.data).length > 0) {
+          applyPulledCloudData(res.data);
+        }
+      }).catch(() => {});
+    };
+
     const pollTimer = setInterval(() => {
       if (
         typeof document !== 'undefined' &&
         document.visibilityState === 'visible' &&
         !isApplyingRemoteRef.current &&
-        Date.now() - lastMutationAtRef.current > 8000
+        Date.now() - lastMutationAtRef.current > 3500
       ) {
-        pullAllFromSupabase().then(res => {
-          if (res.success && res.data && Date.now() - lastMutationAtRef.current > 8000) {
-            if (Array.isArray(res.data.staff) && res.data.staff.length > 0) {
-              const cleaned = cleanDemoStaff(res.data.staff);
-              setStaff(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.medications)) {
-              const cleaned = sortAlphabetical(res.data.medications);
-              setMedications(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.sales)) {
-              const cleaned = cleanDemoSales(res.data.sales);
-              setSales(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.customers)) {
-              const cleaned = cleanDemoCustomers(res.data.customers);
-              setCustomers(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.suppliers)) {
-              const cleaned = cleanDemoSuppliers(res.data.suppliers);
-              setSuppliers(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.purchases)) {
-              const cleaned = cleanDemoPurchases(res.data.purchases);
-              setPurchases(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(cleaned);
-                return s1 !== s2 ? cleaned : prev;
-              });
-            }
-            if (Array.isArray(res.data.stockTransfers)) {
-              setStockTransfers(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(res.data!.stockTransfers);
-                return s1 !== s2 ? res.data!.stockTransfers : prev;
-              });
-            }
-            if (res.data.pharmacyInfo && typeof res.data.pharmacyInfo === 'object') {
-              setPharmacyInfo(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(res.data!.pharmacyInfo);
-                return s1 !== s2 ? res.data!.pharmacyInfo : prev;
-              });
-            }
-            if (Array.isArray(res.data.discountPlans) && res.data.discountPlans.length > 0) {
-              setDiscountPlans(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(res.data!.discountPlans);
-                return s1 !== s2 ? res.data!.discountPlans : prev;
-              });
-            }
-            if (res.data.currency && res.data.currency.symbol) {
-              setCurrency(prev => {
-                const s1 = JSON.stringify(prev);
-                const s2 = JSON.stringify(res.data!.currency);
-                return s1 !== s2 ? res.data!.currency : prev;
-              });
-            }
-            if (res.data.businessQR !== undefined) {
-              setBusinessQR(prev => (prev !== res.data!.businessQR ? res.data!.businessQR : prev));
-            }
-          }
-        }).catch(() => {});
+        pullLatestQuietly();
       }
-    }, 4500);
+    }, 4000);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        pullLatestQuietly();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       unsub();
       clearInterval(pollTimer);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [isCloudConnected]);
 
-  // Persistence Effects (Local Storage + Cloud Auto-Push garantizado)
+  // Persistence Effects (Local Storage + Cloud Auto-Push garantizado para colecciones secundarias)
   useEffect(() => {
     try { localStorage.setItem('FARMA_ACTIVE_REGISTER', activeCashRegister); } catch {}
   }, [activeCashRegister]);
 
-  const isFirstMountMeds = useRef(true);
+  // Nota: La nube de 'medications' se sincroniza explícitamente con Pull-Merge-Push en cada mutación
+  // para evitar que una PC con stock desactualizado (ej. 0) sobrescriba actualizaciones recientes.
   useEffect(() => {
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(medications)); } catch {}
-    if (isFirstMountMeds.current) { isFirstMountMeds.current = false; return; }
-    if (!isApplyingRemoteRef.current) {
-      lastMutationAtRef.current = Date.now();
-      pushCollectionToSupabase('medications', medications);
-    }
   }, [medications]);
 
   const isFirstMountCustomers = useRef(true);
@@ -892,6 +1087,12 @@ export const useFarmaData = () => {
   const handleLogin = (user: User) => {
     setCurrentUser(user);
     try { localStorage.setItem('FARMA_USER', JSON.stringify(user)); } catch {}
+    // Al iniciar sesión en cualquier PC o celular, descargar el último inventario y datos de la nube
+    pullAllFromSupabase().then(res => {
+      if (res.success && res.data && Object.keys(res.data).length > 0) {
+        applyPulledCloudData(res.data);
+      }
+    }).catch(() => {});
   };
 
   const handleLogout = () => {
@@ -1028,7 +1229,11 @@ export const useFarmaData = () => {
       });
     }
 
-    const updatedMeds = medications.map(med => {
+    const nowTs = Date.now();
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const changedMeds: Medication[] = [];
+
+    const updatedMeds = currentMedsList.map(med => {
       const soldItemsForMed = items.filter(item => item.medication.id === med.id);
       if (soldItemsForMed.length > 0) {
         let newBatches = [...med.batches];
@@ -1049,21 +1254,29 @@ export const useFarmaData = () => {
         const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / (med.unitsPerBox || 1));
         const newStockUnits = totalUnits;
 
-        return { 
-          ...med, 
-          batches: newBatches,
-          stockBoxes: newStockBoxes,
-          stockUnits: newStockUnits
-        };
+        const updatedItem = syncCentralBranchStock(
+          { 
+            ...med, 
+            batches: newBatches,
+            stockBoxes: newStockBoxes,
+            stockUnits: newStockUnits,
+            updatedAt: nowTs
+          },
+          newStockUnits,
+          newStockBoxes
+        );
+        changedMeds.push(updatedItem);
+        return updatedItem;
       }
       return med;
     });
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
-    pushCollectionToSupabase('medications', updatedMeds);
 
-    // Auto-broadcast instant stock reduction and sale to the other 3 computers
-    broadcastSyncEvent('SALE_COMPLETED', { sale: newSale, updatedMeds });
+    pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
+
+    // Auto-broadcast instant stock reduction and sale (lightweight payload)
+    broadcastSyncEvent('SALE_COMPLETED', { sale: newSale, updatedItems: changedMeds });
 
     return newSale;
   };
@@ -1099,7 +1312,11 @@ export const useFarmaData = () => {
     pushCollectionToSupabase('sales', updatedSales);
 
     // 2. Restore exact stock back to medications and batches!
-    const updatedMeds = medications.map(med => {
+    const nowTs = Date.now();
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const changedMeds: Medication[] = [];
+
+    const updatedMeds = currentMedsList.map(med => {
       const itemsToRestore = targetSale.items.filter(
         item => item.medication.id === med.id || item.medication.name.toLowerCase() === med.name.toLowerCase()
       );
@@ -1133,22 +1350,29 @@ export const useFarmaData = () => {
         const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
         const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
 
-        return {
-          ...med,
-          batches: newBatches,
-          stockBoxes: newStockBoxes,
-          stockUnits: totalUnits
-        };
+        const updatedItem = syncCentralBranchStock(
+          {
+            ...med,
+            batches: newBatches,
+            stockBoxes: newStockBoxes,
+            stockUnits: totalUnits,
+            updatedAt: nowTs
+          },
+          totalUnits,
+          newStockBoxes
+        );
+        changedMeds.push(updatedItem);
+        return updatedItem;
       }
       return med;
     });
 
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
-    pushCollectionToSupabase('medications', updatedMeds);
+    pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
 
     // Broadcast instant void sync to other registers
-    broadcastSyncEvent('SALE_VOIDED', { saleId, updatedSale, updatedMeds });
+    broadcastSyncEvent('SALE_VOIDED', { saleId, updatedSale, updatedItems: changedMeds });
 
     return { 
       success: true, 
@@ -1165,7 +1389,8 @@ export const useFarmaData = () => {
     lotNumber?: string;
     notes?: string;
   }): { success: boolean; message: string; transfer?: StockTransfer } => {
-    const med = medications.find(m => m.id === params.medicationId);
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const med = currentMedsList.find(m => m.id === params.medicationId);
     if (!med) {
       return { success: false, message: 'Medicamento no encontrado en inventario.' };
     }
@@ -1194,7 +1419,6 @@ export const useFarmaData = () => {
     }
 
     const destStockUnits = currentBranchStock[params.toBranch]?.units ?? (isCentralDest ? med.stockUnits : 0);
-    const destStockBoxes = currentBranchStock[params.toBranch]?.boxes ?? (isCentralDest ? med.stockBoxes : 0);
 
     const newOriginUnits = originStockUnits - quantityUnits;
     const newOriginBoxes = isUnitMed ? newOriginUnits : Math.floor(newOriginUnits / unitsPerBox);
@@ -1235,7 +1459,8 @@ export const useFarmaData = () => {
       batches: newBatches,
       stockBoxes: newMainBoxes,
       stockUnits: newMainUnits,
-      branchStock: newBranchStock
+      branchStock: newBranchStock,
+      updatedAt: Date.now()
     };
 
     const newTransfer: StockTransfer = {
@@ -1259,16 +1484,16 @@ export const useFarmaData = () => {
     setStockTransfers(prev => {
       const next = [newTransfer, ...prev];
       try { localStorage.setItem('FARMA_TRANSFERS', JSON.stringify(next)); } catch {}
+      pushCollectionToSupabase('stockTransfers', next);
       return next;
     });
 
-    const updatedMeds = medications.map(m => m.id === med.id ? updatedMed : m);
+    const updatedMeds = currentMedsList.map(m => m.id === med.id ? updatedMed : m);
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
-    pushCollectionToSupabase('medications', updatedMeds);
-    pushCollectionToSupabase('stockTransfers', [newTransfer, ...stockTransfers]);
+    pushMedicationsMergedToSupabase({ upserted: [updatedMed], localFallback: updatedMeds }).catch(() => {});
 
-    broadcastSyncEvent('STOCK_TRANSFERRED', { transfer: newTransfer, updatedMeds });
+    broadcastSyncEvent('STOCK_TRANSFERRED', { transfer: newTransfer, updatedItems: [updatedMed] });
 
     return {
       success: true,
@@ -1287,8 +1512,12 @@ export const useFarmaData = () => {
       return updatedPurchases;
     });
     
+    const nowTs = Date.now();
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const changedMeds: Medication[] = [];
+
     // Update inventory
-    const updatedMeds = medications.map(med => {
+    const updatedMeds = currentMedsList.map(med => {
       const item = purchase.items.find(i => i.medicationId === med.id);
       if (item) {
         const newBatches = [...med.batches];
@@ -1311,82 +1540,107 @@ export const useFarmaData = () => {
         }
 
         const totalUnits = newBatches.reduce((sum, b) => sum + b.quantity, 0);
-        return {
-          ...med,
-          batches: newBatches,
-          stockBoxes: isUnitMed ? totalUnits : Math.floor(totalUnits / (med.unitsPerBox || 1)),
-          stockUnits: totalUnits
-        };
+        const newBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / (med.unitsPerBox || 1));
+        const updatedItem = syncCentralBranchStock(
+          {
+            ...med,
+            batches: newBatches,
+            stockBoxes: newBoxes,
+            stockUnits: totalUnits,
+            updatedAt: nowTs
+          },
+          totalUnits,
+          newBoxes
+        );
+        changedMeds.push(updatedItem);
+        return updatedItem;
       }
       return med;
     });
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
-    pushCollectionToSupabase('medications', updatedMeds);
+    pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
 
-    // Auto-broadcast purchase and new stock to all 4 computers
-    broadcastSyncEvent('PURCHASE_REGISTERED', { purchase, updatedMeds });
+    // Auto-broadcast purchase and new stock (lightweight delta)
+    broadcastSyncEvent('PURCHASE_REGISTERED', { purchase, updatedItems: changedMeds });
   };
 
   const handleAddMedication = (newMed: Medication) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    setMedications(prev => {
-      const updated = sortAlphabetical([...prev, newMed]);
-      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
-      pushCollectionToSupabase('medications', updated);
-      broadcastSyncEvent('MED_UPDATED', { updatedMeds: updated });
-      return updated;
+    const stampedMed: Medication = { ...newMed, updatedAt: Date.now() };
+    const updated = sortAlphabetical([...latestSyncDataRef.current.medications, stampedMed]);
+    setMedications(updated);
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
+    syncMedsWithCloudAndBroadcast({
+      upserted: [stampedMed],
+      localNext: updated
     });
   };
 
   const handleUpdateMedication = (updatedMed: Medication) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    setMedications(prev => {
-      const updated = prev.map(m => m.id === updatedMed.id ? updatedMed : m);
-      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
-      pushCollectionToSupabase('medications', updated);
-      broadcastSyncEvent('MED_UPDATED', { updatedMeds: updated });
-      return updated;
+    const stampedMed: Medication = syncCentralBranchStock(
+      { ...updatedMed, updatedAt: Date.now() },
+      updatedMed.stockUnits,
+      updatedMed.stockBoxes
+    );
+    const current = latestSyncDataRef.current.medications;
+    const exists = current.some(m => m.id === stampedMed.id);
+    const updated = exists
+      ? sortAlphabetical(current.map(m => (m.id === stampedMed.id ? stampedMed : m)))
+      : sortAlphabetical([...current, stampedMed]);
+
+    setMedications(updated);
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
+    syncMedsWithCloudAndBroadcast({
+      upserted: [stampedMed],
+      localNext: updated
     });
   };
 
   const handleDeleteMedication = (id: string) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    setMedications(prev => {
-      const updated = prev.filter(m => m.id !== id);
-      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
-      pushCollectionToSupabase('medications', updated);
-      broadcastSyncEvent('MED_DELETED', { deletedId: id, updatedMeds: updated });
-      return updated;
+    const updated = latestSyncDataRef.current.medications.filter(m => m.id !== id);
+    setMedications(updated);
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
+    syncMedsWithCloudAndBroadcast({
+      deletedIds: [id],
+      localNext: updated
     });
   };
 
   const handleBatchAddMeds = (newMeds: Medication[]) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    setMedications(prev => {
-      const merged = sortAlphabetical([...prev, ...newMeds]);
-      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
-      pushCollectionToSupabase('medications', merged);
-      broadcastSyncEvent('MEDS_BATCH_ADDED', { newMeds: merged });
-      return merged;
+    const nowTs = Date.now();
+    const stampedNew = newMeds.map(m => ({ ...m, updatedAt: nowTs }));
+    const merged = sortAlphabetical([...latestSyncDataRef.current.medications, ...stampedNew]);
+    setMedications(merged);
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
+    syncMedsWithCloudAndBroadcast({
+      upserted: stampedNew,
+      localNext: merged
     });
   };
 
   const handleReplaceMeds = (newMeds: Medication[]) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    const sorted = sortAlphabetical(newMeds);
+    const nowTs = Date.now();
+    const sorted = sortAlphabetical(newMeds.map(m => ({ ...m, updatedAt: nowTs })));
     setMedications(sorted);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
-    pushCollectionToSupabase('medications', sorted);
-    broadcastSyncEvent('MEDS_BATCH_ADDED', { newMeds: sorted });
+    syncMedsWithCloudAndBroadcast({
+      replaceAll: sorted,
+      localNext: sorted
+    });
   };
 
   const handleClearDemoData = () => {
+    lastMutationAtRef.current = Date.now();
     setMedications([]);
     setCustomers([]);
     setSales([]);
@@ -1397,7 +1651,7 @@ export const useFarmaData = () => {
     localStorage.setItem('FARMA_SALES', JSON.stringify([]));
     localStorage.setItem('FARMA_PURCHASES', JSON.stringify([]));
     localStorage.setItem('FARMA_SUPPLIERS', JSON.stringify([]));
-    pushCollectionToSupabase('medications', []);
+    pushMedicationsMergedToSupabase({ replaceAll: [] }).catch(() => {});
     pushCollectionToSupabase('customers', []);
     pushCollectionToSupabase('sales', []);
     pushCollectionToSupabase('purchases', []);
@@ -1409,7 +1663,8 @@ export const useFarmaData = () => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
     const demo = generateFullDemoData();
-    const sortedMeds = sortAlphabetical(demo.medications);
+    const nowTs = Date.now();
+    const sortedMeds = sortAlphabetical(demo.medications.map(m => ({ ...m, updatedAt: nowTs })));
 
     setMedications(sortedMeds);
     setCustomers(demo.customers);
@@ -1431,7 +1686,7 @@ export const useFarmaData = () => {
       localStorage.setItem('FARMA_DISCOUNTS', JSON.stringify(demo.discountPlans));
     } catch {}
 
-    pushCollectionToSupabase('medications', sortedMeds);
+    pushMedicationsMergedToSupabase({ replaceAll: sortedMeds }).catch(() => {});
     pushCollectionToSupabase('customers', demo.customers);
     pushCollectionToSupabase('staff', demo.staff);
     pushCollectionToSupabase('sales', demo.sales);
@@ -1440,9 +1695,7 @@ export const useFarmaData = () => {
     pushCollectionToSupabase('pharmacyInfo', demo.pharmacyInfo);
     pushCollectionToSupabase('discountPlans', demo.discountPlans);
 
-    broadcastSyncEvent('DEMO_DATA_LOADED', {
-      medicationsCount: sortedMeds.length
-    });
+    broadcastSyncEvent('COLLECTION_PING', { collectionId: 'medications', timestamp: nowTs });
 
     return {
       medicationsCount: sortedMeds.length,
@@ -1458,8 +1711,10 @@ export const useFarmaData = () => {
     isInitialLoadedRef.current = true;
     setMedications([]);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify([])); } catch {}
-    pushCollectionToSupabase('medications', []);
-    broadcastSyncEvent('MEDS_BATCH_ADDED', { newMeds: [] });
+    syncMedsWithCloudAndBroadcast({
+      replaceAll: [],
+      localNext: []
+    });
   };
 
   const handleExportFullBackup = () => {
@@ -1537,10 +1792,12 @@ export const useFarmaData = () => {
     };
 
     if (Array.isArray(importedData.medications)) {
-      const sorted = sortAlphabetical(importedData.medications);
+      const nowTs = Date.now();
+      const sorted = sortAlphabetical(importedData.medications.map((m: Medication) => ({ ...m, updatedAt: nowTs })));
       setMedications(sorted);
       try { localStorage.setItem('FARMA_MEDS', JSON.stringify(sorted)); } catch {}
-      pushCollectionToSupabase('medications', sorted);
+      pushMedicationsMergedToSupabase({ replaceAll: sorted }).catch(() => {});
+      broadcastSyncEvent('COLLECTION_PING', { collectionId: 'medications', timestamp: nowTs });
       restoredCounts.medications = sorted.length;
     }
     if (Array.isArray(importedData.customers)) {

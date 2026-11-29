@@ -218,7 +218,13 @@ export const testSupabaseConnection = async (url: string, anonKey: string): Prom
   }
 };
 
-export const pushCollectionToSupabase = async (collectionId: string, data: any): Promise<boolean> => {
+let medPushQueue: Promise<any> = Promise.resolve();
+
+export const pushCollectionToSupabase = async (
+  collectionId: string,
+  data: any,
+  options?: { skipBroadcast?: boolean }
+): Promise<boolean> => {
   let saved = false;
   const client = getSupabaseClient();
 
@@ -234,9 +240,11 @@ export const pushCollectionToSupabase = async (collectionId: string, data: any):
         }, { onConflict: 'id' });
       if (!error) {
         saved = true;
+      } else {
+        console.warn(`Error guardando "${collectionId}" en Supabase:`, error.message);
       }
     } catch (e) {
-      console.debug('Error directo Supabase upsert:', e);
+      console.warn(`Error directo Supabase upsert (${collectionId}):`, e);
     }
   } else {
     // 2. Fallback al endpoint serverless /api/sync solo si no hay cliente directo configurado
@@ -254,24 +262,130 @@ export const pushCollectionToSupabase = async (collectionId: string, data: any):
     }
   }
 
-  try {
-    localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
-  } catch {}
+  if (saved) {
+    try {
+      localStorage.setItem('FARMA_SUPABASE_LAST_SYNC', new Date().toISOString());
+    } catch {}
+  }
 
-  if (client) {
+  if (client && !options?.skipBroadcast) {
     if (collectionId === 'staff') {
       broadcastViaSupabase('STAFF_UPDATED', { staff: data });
     } else {
       try {
         const serializedSize = JSON.stringify(data)?.length || 0;
-        if (serializedSize < 250000) {
+        if (serializedSize < 200000) {
           broadcastViaSupabase('COLLECTION_UPDATED', { collectionId, data });
+        } else {
+          // Para catálogos grandes (>200KB), enviar señal ligera para que otras PCs descarguen el cambio
+          broadcastViaSupabase('COLLECTION_PING', { collectionId, timestamp: Date.now() });
         }
       } catch {}
     }
   }
 
-  return saved || Boolean(client);
+  return saved;
+};
+
+export const pullCollectionFromSupabase = async (
+  collectionId: string
+): Promise<{ success: boolean; data?: any; error?: string }> => {
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('farma_sync')
+        .select('id, data, updated_at')
+        .eq('id', collectionId)
+        .maybeSingle();
+
+      if (!error) {
+        return { success: true, data: data?.data };
+      }
+      return { success: false, error: error.message };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Error consultando colección' };
+    }
+  }
+
+  try {
+    const res = await fetch('/api/sync', { cache: 'no-store' });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.source === 'cloud_sync' && json?.data && collectionId in json.data) {
+        return { success: true, data: json.data[collectionId] };
+      }
+    }
+  } catch {}
+
+  return { success: false, error: 'Sin conexión a base de datos' };
+};
+
+export const pushMedicationsMergedToSupabase = (params: {
+  upserted?: any[];
+  deletedIds?: string[];
+  replaceAll?: any[];
+  localFallback?: any[];
+}): Promise<{ success: boolean; merged?: any[] }> => {
+  const run = async (): Promise<{ success: boolean; merged?: any[] }> => {
+    const sortMeds = (list: any[]) =>
+      [...list]
+        .filter((m) => Boolean(m && typeof m === 'object' && m.id))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' }));
+
+    if (params.replaceAll !== undefined) {
+      const sorted = sortMeds(params.replaceAll);
+      const ok = await pushCollectionToSupabase('medications', sorted);
+      return { success: ok, merged: sorted };
+    }
+
+    // 1. Leer primero la lista más reciente de Supabase para NO borrar actualizaciones de stock de otras PCs
+    const remoteRes = await pullCollectionFromSupabase('medications');
+    const baseList: any[] =
+      remoteRes.success && Array.isArray(remoteRes.data)
+        ? remoteRes.data
+        : Array.isArray(params.localFallback)
+        ? params.localFallback
+        : [];
+
+    const byId = new Map<string, any>();
+    for (const item of baseList) {
+      if (item && item.id) {
+        byId.set(String(item.id), item);
+      }
+    }
+
+    if (Array.isArray(params.deletedIds)) {
+      for (const delId of params.deletedIds) {
+        byId.delete(String(delId));
+      }
+    }
+
+    if (Array.isArray(params.upserted)) {
+      for (const incoming of params.upserted) {
+        if (!incoming || !incoming.id) continue;
+        const key = String(incoming.id);
+        const existing = byId.get(key);
+        const existingTs = typeof existing?.updatedAt === 'number' ? existing.updatedAt : 0;
+        const incomingTs = typeof incoming?.updatedAt === 'number' ? incoming.updatedAt : Date.now();
+        if (!existing || incomingTs >= existingTs) {
+          byId.set(key, { ...incoming, updatedAt: incomingTs });
+        }
+      }
+    }
+
+    const merged = sortMeds(Array.from(byId.values()));
+    const ok = await pushCollectionToSupabase('medications', merged, { skipBroadcast: true });
+    if (ok) {
+      // Enviar notificación ligera para respaldar cualquier cambio grande
+      broadcastViaSupabase('COLLECTION_PING', { collectionId: 'medications', timestamp: Date.now() });
+    }
+    return { success: ok, merged };
+  };
+
+  const next = medPushQueue.then(run, run);
+  medPushQueue = next.catch(() => {});
+  return next;
 };
 
 export const pullAllFromSupabase = async (): Promise<{ success: boolean; data?: Record<string, any>; error?: string }> => {

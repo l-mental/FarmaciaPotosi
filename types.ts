@@ -124,6 +124,7 @@ export interface Medication {
   minStock: number;
   maxStock?: number;
   batches: Batch[];
+  updatedAt?: number;
 }
 
 export interface Customer {

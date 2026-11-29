@@ -1126,11 +1126,24 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       quantity: unitsAdded
     };
 
+    const updatedBranchStock = restockMed.branchStock
+      ? (() => {
+          const keys = Object.keys(restockMed.branchStock);
+          const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+          return {
+            ...restockMed.branchStock,
+            [centralKey]: { boxes: newStockBoxes, units: newTotalUnits }
+          };
+        })()
+      : undefined;
+
     const updatedMed: Medication = {
       ...restockMed,
       stockBoxes: newStockBoxes,
       stockUnits: newTotalUnits,
-      batches: [newBatch, ...restockMed.batches]
+      ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
+      batches: [newBatch, ...restockMed.batches],
+      updatedAt: Date.now()
     };
 
     onUpdate(updatedMed);
@@ -1181,12 +1194,17 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
     let finalBatches = [...(formData.batches || [])];
     if (finalBatches.length > 0) {
-      finalBatches[0] = { 
-        ...finalBatches[0], 
-        lotNumber: firstLot,
-        expiryDate: firstExpiry,
-        quantity: totalUnits 
-      };
+      const otherBatchesUnits = finalBatches.slice(1).reduce((sum, b) => sum + (b.quantity || 0), 0);
+      if (totalUnits >= otherBatchesUnits) {
+        finalBatches[0] = { 
+          ...finalBatches[0], 
+          lotNumber: firstLot,
+          expiryDate: firstExpiry,
+          quantity: totalUnits - otherBatchesUnits 
+        };
+      } else {
+        finalBatches = [{ lotNumber: firstLot, expiryDate: firstExpiry, quantity: totalUnits }];
+      }
     } else {
       finalBatches = [{ lotNumber: firstLot, expiryDate: firstExpiry, quantity: totalUnits }];
     }
@@ -1203,14 +1221,26 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         const newBoxes = matchedExistingMedInModal.isUnitOnly
           ? newTotalUnits
           : Math.floor(newTotalUnits / (matchedExistingMedInModal.unitsPerBox || 1));
+        const updatedBranchStock = matchedExistingMedInModal.branchStock
+          ? (() => {
+              const keys = Object.keys(matchedExistingMedInModal.branchStock);
+              const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+              return {
+                ...matchedExistingMedInModal.branchStock,
+                [centralKey]: { boxes: newBoxes, units: newTotalUnits }
+              };
+            })()
+          : undefined;
         const updatedMed: Medication = {
           ...matchedExistingMedInModal,
           stockBoxes: newBoxes,
           stockUnits: newTotalUnits,
+          ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
           batches: [
             { lotNumber: firstLot, expiryDate: firstExpiry, quantity: totalUnits },
             ...matchedExistingMedInModal.batches
-          ]
+          ],
+          updatedAt: Date.now()
         };
         onUpdate(updatedMed);
         showToast(`✅ Se sumaron ${addingLabel} al producto existente "${matchedExistingMedInModal.name}".`);
@@ -1236,7 +1266,19 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
           ? formData.profitMarginUnitPercent
           : (costPriceUnit > 0 ? parseFloat((((priceUnit - costPriceUnit) / costPriceUnit) * 100).toFixed(1)) : profitMarginPercent));
 
+    const preservedBranchStock = editingMed?.branchStock
+      ? (() => {
+          const keys = Object.keys(editingMed.branchStock);
+          const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+          return {
+            ...editingMed.branchStock,
+            [centralKey]: { boxes: stockBoxes, units: totalUnits }
+          };
+        })()
+      : undefined;
+
     const finalMed: Medication = { 
+      ...(editingMed || {}),
       id: editingMed ? editingMed.id : Date.now().toString() + Math.random().toString(36).substring(2, 6),
       name: formData.name.trim(),
       genericName: formData.genericName?.trim() || formData.name.trim(),
@@ -1254,6 +1296,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       imageUrl: formData.imageUrl || getCategoryDefaultImage(formData.category || Category.OTHERS),
       stockBoxes,
       stockUnits: totalUnits,
+      ...(preservedBranchStock ? { branchStock: preservedBranchStock } : {}),
       isControlled: Boolean(formData.isControlled),
       minStock: typeof formData.minStock === 'number' && !isNaN(formData.minStock) && formData.minStock >= 0 
         ? formData.minStock 
@@ -1261,7 +1304,8 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       maxStock: typeof formData.maxStock === 'number' && !isNaN(formData.maxStock) && formData.maxStock >= 0
         ? formData.maxStock
         : (formData.maxStock !== undefined && formData.maxStock !== '' && !isNaN(Number(formData.maxStock)) ? Math.max(0, Number(formData.maxStock)) : 50),
-      batches: finalBatches
+      batches: finalBatches,
+      updatedAt: Date.now()
     };
 
     if (editingMed) {
@@ -1345,14 +1389,26 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       const newStockBoxes = matchedExistingMedInQuickBar.isUnitOnly
         ? newTotalUnits
         : Math.floor(newTotalUnits / (matchedExistingMedInQuickBar.unitsPerBox || 1));
+      const updatedBranchStock = matchedExistingMedInQuickBar.branchStock
+        ? (() => {
+            const keys = Object.keys(matchedExistingMedInQuickBar.branchStock);
+            const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+            return {
+              ...matchedExistingMedInQuickBar.branchStock,
+              [centralKey]: { boxes: newStockBoxes, units: newTotalUnits }
+            };
+          })()
+        : undefined;
       const updatedMed: Medication = {
         ...matchedExistingMedInQuickBar,
         stockBoxes: newStockBoxes,
         stockUnits: newTotalUnits,
+        ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
         batches: [
           { lotNumber: lot, expiryDate: expiry, quantity: units },
           ...matchedExistingMedInQuickBar.batches
-        ]
+        ],
+        updatedAt: Date.now()
       };
       onUpdate(updatedMed);
       showToast(

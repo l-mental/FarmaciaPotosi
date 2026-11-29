@@ -11,6 +11,8 @@ export interface SyncMessage {
     | 'SALE_COMPLETED' 
     | 'SALE_VOIDED'
     | 'MED_UPDATED' 
+    | 'MED_ITEMS_SYNC'
+    | 'COLLECTION_PING'
     | 'MEDS_BATCH_ADDED' 
     | 'MED_DELETED' 
     | 'PURCHASE_REGISTERED' 
