@@ -12,7 +12,7 @@ let inMemoryCache: Record<string, any> = {
       id: '1',
       name: 'Administrador Principal',
       username: 'admin',
-      password: 'admin',
+      password: 'admin123',
       role: 'ADMIN',
       originalRole: 'ADMIN',
       permissions: {

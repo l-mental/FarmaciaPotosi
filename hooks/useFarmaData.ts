@@ -28,7 +28,7 @@ const DEFAULT_INITIAL_STAFF: User[] = [
     id: '1',
     name: 'Administrador Principal',
     username: 'admin',
-    password: 'admin',
+    password: 'admin123',
     role: 'ADMIN',
     originalRole: 'ADMIN',
     permissions: {
@@ -161,7 +161,11 @@ export const useFarmaData = () => {
     try {
       const saved = localStorage.getItem('FARMA_STAFF');
       if (saved !== null) {
-        const parsed = cleanDemoStaff(JSON.parse(saved));
+        const parsed = cleanDemoStaff(JSON.parse(saved)).map(u =>
+          u.username.toLowerCase() === 'admin' && (!u.password || u.password === 'admin')
+            ? { ...u, password: 'admin123' }
+            : u
+        );
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {}

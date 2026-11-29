@@ -14,7 +14,7 @@ const MASTER_ADMIN: User = {
   id: '1',
   name: 'Administrador Principal',
   username: 'admin',
-  password: 'admin',
+  password: 'admin123',
   role: 'ADMIN',
   originalRole: 'ADMIN',
   permissions: {
@@ -162,9 +162,13 @@ const Login: React.FC<LoginProps> = ({ onLogin, staff = [], onRefreshStaff }) =>
     // Check Master Admin
     if (cleanUser === 'admin') {
       const adminInList = allStaff.find(u => u.username.toLowerCase() === 'admin');
-      const validAdminPass = adminInList?.password || MASTER_ADMIN.password || 'admin';
-      if (cleanPass === validAdminPass || cleanPass === 'admin') {
-        onLogin(adminInList || MASTER_ADMIN);
+      const rawAdminPass = adminInList?.password;
+      const validAdminPass = (!rawAdminPass || rawAdminPass === 'admin') ? 'admin123' : rawAdminPass;
+      if (cleanPass === validAdminPass) {
+        const loggedAdmin = adminInList
+          ? { ...adminInList, password: validAdminPass }
+          : MASTER_ADMIN;
+        onLogin(loggedAdmin);
         return;
       } else {
         setErrorMsg('Contraseña incorrecta.');
