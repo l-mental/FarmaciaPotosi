@@ -10,10 +10,18 @@ import {
   Sparkles, RefreshCw, Layers, CheckCircle2,
   ChevronDown, ChevronUp, Tag, FileSpreadsheet,
   ArrowUpDown, Printer, TrendingUp, Percent, ArrowRightLeft,
-  BookOpen, Database, Library
+  BookOpen, Database, Library, Warehouse
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Medication, Category, Batch, User, canUserEditInventory, PharmacyInfo } from '@/types';
+import {
+  WAREHOUSE_SUCURSAL_1,
+  WAREHOUSE_SUCURSAL_2,
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  getMedBranchStock,
+  getExistingBranchKeys
+} from '@/constants';
 import { printCriticalInventoryReport } from '@/lib/printAlertsReport';
 import { 
   COMMON_MEDICATIONS_PRESETS, 
@@ -62,6 +70,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'ALL' | 'EXPIRED' | 'SHORT' | 'LONG' | 'MIN_STOCK' | 'MAX_STOCK'>('ALL');
+  const [warehouseFilter, setWarehouseFilter] = useState<'ALL' | 'SUCURSAL_1' | 'SUCURSAL_2'>('ALL');
   
   // Pagination State for high performance (supporting up to 2000+ products)
   const [currentPage, setCurrentPage] = useState(1);
@@ -93,11 +102,13 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [restockMed, setRestockMed] = useState<Medication | null>(null);
   const [restockBoxes, setRestockBoxes] = useState<number | ''>(5);
   const [restockByUnit, setRestockByUnit] = useState<boolean>(false);
+  const [restockWarehouse, setRestockWarehouse] = useState<string>(WAREHOUSE_SUCURSAL_1);
   const [restockLot, setRestockLot] = useState<string>('');
   const [restockExpiry, setRestockExpiry] = useState<string>('');
 
   // Quick Inline Top Bar state
   const [showQuickBar, setShowQuickBar] = useState(true);
+  const [quickWarehouse, setQuickWarehouse] = useState<string>(WAREHOUSE_SUCURSAL_1);
   const [quickIsUnitOnly, setQuickIsUnitOnly] = useState<boolean>(false);
   const [quickName, setQuickName] = useState('');
   const [quickCostPriceBox, setQuickCostPriceBox] = useState<number | ''>(20);
@@ -936,12 +947,19 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     return { label: 'S/F', color: 'bg-slate-300', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200', detail: 'Sin fecha' };
   };
 
+  const getDisplayedStock = (med: Medication): { boxes: number; units: number } => {
+    if (warehouseFilter === 'SUCURSAL_1') return getMedBranchStock(med, 1);
+    if (warehouseFilter === 'SUCURSAL_2') return getMedBranchStock(med, 2);
+    return { boxes: med.stockBoxes, units: med.stockUnits };
+  };
+
   // Helper for accurate Low Stock & Over Stock detection (works for both Box and Unit-only items)
   const isMedUnderMinStock = (m: Medication): boolean => {
     const min = typeof m.minStock === 'number' ? m.minStock : 0;
-    const current = (m.isUnitOnly || m.unitsPerBox === 1) 
-      ? (m.stockUnits ?? m.stockBoxes ?? 0) 
-      : (m.stockBoxes ?? 0);
+    const displayed = getDisplayedStock(m);
+    const current = (m.isUnitOnly || m.unitsPerBox === 1)
+      ? (displayed.units ?? displayed.boxes ?? 0)
+      : (displayed.boxes ?? 0);
 
     if (min === 0) {
       // Si el stock mínimo configurado es 0, solo alertar si está completamente agotado (0)
@@ -950,15 +968,16 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     if (m.isUnitOnly || m.unitsPerBox === 1) {
       return current <= min;
     }
-    return (m.stockBoxes ?? 0) <= min || (m.stockUnits ?? 0) <= min * (m.unitsPerBox || 1);
+    return (displayed.boxes ?? 0) <= min || (displayed.units ?? 0) <= min * (m.unitsPerBox || 1);
   };
 
   const isMedOverMaxStock = (m: Medication): boolean => {
     if (!m.maxStock) return false;
+    const displayed = getDisplayedStock(m);
     if (m.isUnitOnly || m.unitsPerBox === 1) {
-      return (m.stockUnits ?? m.stockBoxes ?? 0) >= m.maxStock;
+      return (displayed.units ?? displayed.boxes ?? 0) >= m.maxStock;
     }
-    return (m.stockBoxes ?? 0) >= m.maxStock;
+    return (displayed.boxes ?? 0) >= m.maxStock;
   };
 
   // Alert Counts
@@ -994,10 +1013,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         return b.name.localeCompare(a.name, 'es', { sensitivity: 'base' });
       }
       if (sortOrder === 'STOCK_ASC') {
-        return a.stockBoxes - b.stockBoxes;
+        return getDisplayedStock(a).units - getDisplayedStock(b).units;
       }
       if (sortOrder === 'STOCK_DESC') {
-        return b.stockBoxes - a.stockBoxes;
+        return getDisplayedStock(b).units - getDisplayedStock(a).units;
       }
       if (sortOrder === 'EXPIRY_ASC') {
         const dateA = a.batches[0]?.expiryDate ? new Date(a.batches[0].expiryDate).getTime() : Infinity;
@@ -1006,12 +1025,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       }
       return a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
     });
-  }, [filtered, sortOrder]);
+  }, [filtered, sortOrder, warehouseFilter]);
 
   // Automatically reset to page 1 on filter or search
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterType, sortOrder]);
+  }, [searchTerm, filterType, sortOrder, warehouseFilter]);
 
   const totalPages = Math.max(1, Math.ceil(sortedAndFiltered.length / pageSize));
   const paginatedMeds = useMemo(() => {
@@ -1094,6 +1113,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     const unitOnly = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
     setRestockMed(med);
     setRestockByUnit(unitOnly);
+    setRestockWarehouse(warehouseFilter === 'SUCURSAL_2' ? WAREHOUSE_SUCURSAL_2 : WAREHOUSE_SUCURSAL_1);
     setRestockBoxes(unitOnly ? 20 : 5);
     setRestockLot(generateAutoLot());
     setRestockExpiry(getDatePlusYears(2));
@@ -1115,10 +1135,32 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       return;
     }
 
-    const isMedUnitOnly = Boolean(restockMed.isUnitOnly || restockMed.unitsPerBox === 1);
-    const unitsAdded = restockByUnit ? qtyBoxes : qtyBoxes * restockMed.unitsPerBox;
-    const newTotalUnits = restockMed.stockUnits + unitsAdded;
-    const newStockBoxes = isMedUnitOnly ? newTotalUnits : Math.floor(newTotalUnits / (restockMed.unitsPerBox || 1));
+    const unitsPerBox = restockMed.unitsPerBox || 1;
+    const isMedUnitOnly = Boolean(restockMed.isUnitOnly || unitsPerBox === 1);
+    const unitsAdded = restockByUnit ? qtyBoxes : qtyBoxes * unitsPerBox;
+
+    const currentB1 = getMedBranchStock(restockMed, 1);
+    const currentB2 = getMedBranchStock(restockMed, 2);
+    const { branch1Key, branch2Key } = getExistingBranchKeys(restockMed.branchStock);
+    const isTargetSuc2 = restockWarehouse === WAREHOUSE_SUCURSAL_2;
+
+    const nextB1Units = isTargetSuc2 ? currentB1.units : currentB1.units + unitsAdded;
+    const nextB2Units = isTargetSuc2 ? currentB2.units + unitsAdded : currentB2.units;
+
+    const updatedBranchStock: Record<string, { boxes: number; units: number }> = {
+      ...(restockMed.branchStock || {}),
+      [branch1Key]: {
+        boxes: isMedUnitOnly ? nextB1Units : Math.floor(nextB1Units / unitsPerBox),
+        units: nextB1Units
+      },
+      [branch2Key]: {
+        boxes: isMedUnitOnly ? nextB2Units : Math.floor(nextB2Units / unitsPerBox),
+        units: nextB2Units
+      }
+    };
+
+    const newTotalUnits = Object.values(updatedBranchStock).reduce((sum, entry) => sum + (entry?.units || 0), 0);
+    const newStockBoxes = isMedUnitOnly ? newTotalUnits : Math.floor(newTotalUnits / unitsPerBox);
 
     const newBatch: Batch = {
       lotNumber: restockLot.trim(),
@@ -1126,28 +1168,17 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       quantity: unitsAdded
     };
 
-    const updatedBranchStock = restockMed.branchStock
-      ? (() => {
-          const keys = Object.keys(restockMed.branchStock);
-          const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
-          return {
-            ...restockMed.branchStock,
-            [centralKey]: { boxes: newStockBoxes, units: newTotalUnits }
-          };
-        })()
-      : undefined;
-
     const updatedMed: Medication = {
       ...restockMed,
       stockBoxes: newStockBoxes,
       stockUnits: newTotalUnits,
-      ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
+      branchStock: updatedBranchStock,
       batches: [newBatch, ...restockMed.batches],
       updatedAt: Date.now()
     };
 
     onUpdate(updatedMed);
-    showToast(`✅ Se sumaron ${restockBoxes} ${restockByUnit ? 'unidades' : 'cajas'} a "${restockMed.name}" con lote ${restockLot}.`);
+    showToast(`✅ Se sumaron ${restockBoxes} ${restockByUnit ? 'unidades' : 'cajas'} a "${restockMed.name}" en ${restockWarehouse} (lote ${restockLot}).`);
     setRestockMed(null);
   };
 
@@ -1217,25 +1248,37 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         `"${matchedExistingMedInModal.name}" ya existe en el inventario con ${existingLabel}.\n\n¿Deseas sumar estas ${addingLabel} al producto existente en lugar de duplicarlo?`
       );
       if (confirmAdd) {
-        const newTotalUnits = matchedExistingMedInModal.stockUnits + totalUnits;
-        const newBoxes = matchedExistingMedInModal.isUnitOnly
+        const medUnitsPerBox = matchedExistingMedInModal.unitsPerBox || 1;
+        const isExistingUnitOnly = Boolean(matchedExistingMedInModal.isUnitOnly || medUnitsPerBox === 1);
+        const curB1 = getMedBranchStock(matchedExistingMedInModal, 1);
+        const curB2 = getMedBranchStock(matchedExistingMedInModal, 2);
+        const { branch1Key, branch2Key } = getExistingBranchKeys(matchedExistingMedInModal.branchStock);
+        const addToSuc2 = warehouseFilter === 'SUCURSAL_2';
+        const nextB1Units = addToSuc2 ? curB1.units : curB1.units + totalUnits;
+        const nextB2Units = addToSuc2 ? curB2.units + totalUnits : curB2.units;
+
+        const updatedBranchStock: Record<string, { boxes: number; units: number }> = {
+          ...(matchedExistingMedInModal.branchStock || {}),
+          [branch1Key]: {
+            boxes: isExistingUnitOnly ? nextB1Units : Math.floor(nextB1Units / medUnitsPerBox),
+            units: nextB1Units
+          },
+          [branch2Key]: {
+            boxes: isExistingUnitOnly ? nextB2Units : Math.floor(nextB2Units / medUnitsPerBox),
+            units: nextB2Units
+          }
+        };
+
+        const newTotalUnits = Object.values(updatedBranchStock).reduce((sum, entry) => sum + (entry?.units || 0), 0);
+        const newBoxes = isExistingUnitOnly
           ? newTotalUnits
-          : Math.floor(newTotalUnits / (matchedExistingMedInModal.unitsPerBox || 1));
-        const updatedBranchStock = matchedExistingMedInModal.branchStock
-          ? (() => {
-              const keys = Object.keys(matchedExistingMedInModal.branchStock);
-              const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
-              return {
-                ...matchedExistingMedInModal.branchStock,
-                [centralKey]: { boxes: newBoxes, units: newTotalUnits }
-              };
-            })()
-          : undefined;
+          : Math.floor(newTotalUnits / medUnitsPerBox);
+
         const updatedMed: Medication = {
           ...matchedExistingMedInModal,
           stockBoxes: newBoxes,
           stockUnits: newTotalUnits,
-          ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
+          branchStock: updatedBranchStock,
           batches: [
             { lotNumber: firstLot, expiryDate: firstExpiry, quantity: totalUnits },
             ...matchedExistingMedInModal.batches
@@ -1266,16 +1309,35 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
           ? formData.profitMarginUnitPercent
           : (costPriceUnit > 0 ? parseFloat((((priceUnit - costPriceUnit) / costPriceUnit) * 100).toFixed(1)) : profitMarginPercent));
 
-    const preservedBranchStock = editingMed?.branchStock
-      ? (() => {
-          const keys = Object.keys(editingMed.branchStock);
-          const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
-          return {
-            ...editingMed.branchStock,
-            [centralKey]: { boxes: stockBoxes, units: totalUnits }
-          };
-        })()
-      : undefined;
+    const preservedBranchStock = (() => {
+      if (editingMed?.branchStock) {
+        const { branch1Key, branch2Key } = getExistingBranchKeys(editingMed.branchStock);
+        const curB2Units = getMedBranchStock(editingMed, 2).units;
+        const keptB2Units = Math.min(curB2Units, totalUnits);
+        const nextB1Units = Math.max(0, totalUnits - keptB2Units);
+        return {
+          ...editingMed.branchStock,
+          [branch1Key]: {
+            boxes: isUnitOnly ? nextB1Units : Math.floor(nextB1Units / units),
+            units: nextB1Units
+          },
+          [branch2Key]: {
+            boxes: isUnitOnly ? keptB2Units : Math.floor(keptB2Units / units),
+            units: keptB2Units
+          }
+        };
+      }
+      if (warehouseFilter === 'SUCURSAL_2') {
+        return {
+          [BRANCH_1_KEY]: { boxes: 0, units: 0 },
+          [BRANCH_2_KEY]: { boxes: stockBoxes, units: totalUnits }
+        };
+      }
+      return {
+        [BRANCH_1_KEY]: { boxes: stockBoxes, units: totalUnits },
+        [BRANCH_2_KEY]: { boxes: 0, units: 0 }
+      };
+    })();
 
     const finalMed: Medication = { 
       ...(editingMed || {}),
@@ -1296,7 +1358,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       imageUrl: formData.imageUrl || getCategoryDefaultImage(formData.category || Category.OTHERS),
       stockBoxes,
       stockUnits: totalUnits,
-      ...(preservedBranchStock ? { branchStock: preservedBranchStock } : {}),
+      branchStock: preservedBranchStock,
       isControlled: Boolean(formData.isControlled),
       minStock: typeof formData.minStock === 'number' && !isNaN(formData.minStock) && formData.minStock >= 0 
         ? formData.minStock 
@@ -1383,27 +1445,40 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     const lot = quickLot.trim() || generateAutoLot();
     const expiry = quickExpiry || getDatePlusYears(2);
 
-    // If matches existing medication, restock it directly
+    // If matches existing medication, restock it directly in the selected warehouse
     if (matchedExistingMedInQuickBar) {
-      const newTotalUnits = matchedExistingMedInQuickBar.stockUnits + units;
-      const newStockBoxes = matchedExistingMedInQuickBar.isUnitOnly
+      const medUnitsPerBox = matchedExistingMedInQuickBar.unitsPerBox || 1;
+      const isExistingUnitOnly = Boolean(matchedExistingMedInQuickBar.isUnitOnly || medUnitsPerBox === 1);
+      const curB1 = getMedBranchStock(matchedExistingMedInQuickBar, 1);
+      const curB2 = getMedBranchStock(matchedExistingMedInQuickBar, 2);
+      const { branch1Key, branch2Key } = getExistingBranchKeys(matchedExistingMedInQuickBar.branchStock);
+      const addToSuc2 = quickWarehouse === WAREHOUSE_SUCURSAL_2;
+
+      const nextB1Units = addToSuc2 ? curB1.units : curB1.units + units;
+      const nextB2Units = addToSuc2 ? curB2.units + units : curB2.units;
+
+      const updatedBranchStock: Record<string, { boxes: number; units: number }> = {
+        ...(matchedExistingMedInQuickBar.branchStock || {}),
+        [branch1Key]: {
+          boxes: isExistingUnitOnly ? nextB1Units : Math.floor(nextB1Units / medUnitsPerBox),
+          units: nextB1Units
+        },
+        [branch2Key]: {
+          boxes: isExistingUnitOnly ? nextB2Units : Math.floor(nextB2Units / medUnitsPerBox),
+          units: nextB2Units
+        }
+      };
+
+      const newTotalUnits = Object.values(updatedBranchStock).reduce((sum, entry) => sum + (entry?.units || 0), 0);
+      const newStockBoxes = isExistingUnitOnly
         ? newTotalUnits
-        : Math.floor(newTotalUnits / (matchedExistingMedInQuickBar.unitsPerBox || 1));
-      const updatedBranchStock = matchedExistingMedInQuickBar.branchStock
-        ? (() => {
-            const keys = Object.keys(matchedExistingMedInQuickBar.branchStock);
-            const centralKey = keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
-            return {
-              ...matchedExistingMedInQuickBar.branchStock,
-              [centralKey]: { boxes: newStockBoxes, units: newTotalUnits }
-            };
-          })()
-        : undefined;
+        : Math.floor(newTotalUnits / medUnitsPerBox);
+
       const updatedMed: Medication = {
         ...matchedExistingMedInQuickBar,
         stockBoxes: newStockBoxes,
         stockUnits: newTotalUnits,
-        ...(updatedBranchStock ? { branchStock: updatedBranchStock } : {}),
+        branchStock: updatedBranchStock,
         batches: [
           { lotNumber: lot, expiryDate: expiry, quantity: units },
           ...matchedExistingMedInQuickBar.batches
@@ -1413,12 +1488,13 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       onUpdate(updatedMed);
       showToast(
         isUnitOnly
-          ? `⚡ Stock sumado a "${matchedExistingMedInQuickBar.name}": +${units} unidades.`
-          : `⚡ Stock sumado a "${matchedExistingMedInQuickBar.name}": +${boxes} cajas (${units} uds).`
+          ? `⚡ Stock sumado a "${matchedExistingMedInQuickBar.name}" (${quickWarehouse}): +${units} unidades.`
+          : `⚡ Stock sumado a "${matchedExistingMedInQuickBar.name}" (${quickWarehouse}): +${boxes} cajas (${units} uds).`
       );
     } else {
       // Find preset if any
       const preset = COMMON_MEDICATIONS_PRESETS.find(p => p.name.toLowerCase() === quickName.trim().toLowerCase());
+      const addToSuc2 = quickWarehouse === WAREHOUSE_SUCURSAL_2;
       
       const newMed: Medication = {
         id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
@@ -1438,6 +1514,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         imageUrl: preset?.imageUrl || getCategoryDefaultImage(preset?.category || Category.OTHERS),
         stockBoxes: boxes,
         stockUnits: units,
+        branchStock: {
+          [BRANCH_1_KEY]: addToSuc2 ? { boxes: 0, units: 0 } : { boxes, units },
+          [BRANCH_2_KEY]: addToSuc2 ? { boxes, units } : { boxes: 0, units: 0 }
+        },
         isControlled: preset?.isControlled || false,
         minStock: typeof quickMinStock === 'number' && quickMinStock >= 0 ? quickMinStock : (isUnitOnly ? 3 : 5),
         maxStock: typeof quickMaxStock === 'number' && quickMaxStock > 0 ? quickMaxStock : 50,
@@ -1450,7 +1530,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         ]
       };
       onAdd(newMed);
-      showToast(`⚡ ¡Medicamento "${newMed.name}" ingresado (${isUnitOnly ? `${units} unidades` : `${boxes} cajas`}) con éxito!`);
+      showToast(`⚡ ¡Medicamento "${newMed.name}" ingresado en ${quickWarehouse} (${isUnitOnly ? `${units} unidades` : `${boxes} cajas`}) con éxito!`);
     }
 
     // Reset quick bar inputs for next item
@@ -1605,7 +1685,35 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                {/* Selector Almacén Sucursal 1 vs Almacén Sucursal 2 */}
+                <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setQuickWarehouse(WAREHOUSE_SUCURSAL_1)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                      quickWarehouse === WAREHOUSE_SUCURSAL_1
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Warehouse className="w-3 h-3" />
+                    <span>Alm. Suc. 1</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickWarehouse(WAREHOUSE_SUCURSAL_2)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                      quickWarehouse === WAREHOUSE_SUCURSAL_2
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Warehouse className="w-3 h-3" />
+                    <span>Alm. Suc. 2</span>
+                  </button>
+                </div>
+
                 {/* Selector Por Caja vs Solo Unidades */}
                 <div className="flex items-center bg-white border border-emerald-200 rounded-xl p-0.5 shadow-sm">
                   <button
@@ -1984,6 +2092,51 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
           </div>
         )}
 
+        {/* Warehouse Selector Bar (Almacén Sucursal 1 vs Almacén Sucursal 2) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2.5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Warehouse className="w-4 h-4 text-slate-500" />
+            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Vista por Almacén:</span>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('ALL')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all ${
+                warehouseFilter === 'ALL'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Ambos Almacenes (Total)
+            </button>
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('SUCURSAL_1')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                warehouseFilter === 'SUCURSAL_1'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <Warehouse className="w-3.5 h-3.5" />
+              <span>{WAREHOUSE_SUCURSAL_1}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('SUCURSAL_2')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                warehouseFilter === 'SUCURSAL_2'
+                  ? 'bg-purple-600 text-white shadow-sm'
+                  : 'bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100'
+              }`}
+            >
+              <Warehouse className="w-3.5 h-3.5" />
+              <span>{WAREHOUSE_SUCURSAL_2}</span>
+            </button>
+          </div>
+        </div>
+
         {/* Filter and Search Bar */}
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="relative flex-1">
@@ -2292,21 +2445,42 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       );
                     })()}
 
-                    {/* 3. Stock Actual & Stock Mínimo */}
-                    <div>
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block">Stock Actual</span>
-                      <div className="flex items-center md:justify-end gap-1.5">
-                        <span className={`text-sm font-black ${isUnderMin ? 'text-rose-600' : 'text-slate-800'}`}>
-                          {med.isUnitOnly || med.unitsPerBox === 1 ? `${med.stockUnits} Unidades` : `${med.stockBoxes} Cajas`}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-bold text-slate-400 block">
-                        {med.isUnitOnly || med.unitsPerBox === 1 ? '(Unidades individuales)' : `(${med.stockUnits} unidades)`}
-                      </span>
-                      <span className={`text-[9px] font-black block mt-0.5 ${isUnderMin ? 'text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 inline-block' : 'text-orange-600'}`}>
-                        {isUnderMin ? '⚠️ ' : ''}Mínimo: {med.minStock ?? 0} {med.isUnitOnly || med.unitsPerBox === 1 ? 'uds' : 'cajas'}
-                      </span>
-                    </div>
+                    {/* 3. Stock Actual & Stock Mínimo + Desglose por Almacén */}
+                    {(() => {
+                      const displayed = getDisplayedStock(med);
+                      const s1 = getMedBranchStock(med, 1);
+                      const s2 = getMedBranchStock(med, 2);
+                      const isUnit = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
+                      const whTitle = warehouseFilter === 'SUCURSAL_1'
+                        ? 'Stock Alm. Suc. 1'
+                        : warehouseFilter === 'SUCURSAL_2'
+                        ? 'Stock Alm. Suc. 2'
+                        : 'Stock Actual';
+                      return (
+                        <div>
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block">{whTitle}</span>
+                          <div className="flex items-center md:justify-end gap-1.5">
+                            <span className={`text-sm font-black ${isUnderMin ? 'text-rose-600' : 'text-slate-800'}`}>
+                              {isUnit ? `${displayed.units} Unidades` : `${displayed.boxes} Cajas`}
+                            </span>
+                          </div>
+                          <span className="text-[9px] font-bold text-slate-400 block">
+                            {isUnit ? '(Unidades individuales)' : `(${displayed.units} unidades)`}
+                          </span>
+                          <div className="flex items-center md:justify-end gap-1 mt-1 flex-wrap">
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Suc.1: {isUnit ? `${s1.units}u` : `${s1.boxes}c`}
+                            </span>
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                              Suc.2: {isUnit ? `${s2.units}u` : `${s2.boxes}c`}
+                            </span>
+                          </div>
+                          <span className={`text-[9px] font-black block mt-0.5 ${isUnderMin ? 'text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 inline-block' : 'text-orange-600'}`}>
+                            {isUnderMin ? '⚠️ ' : ''}Mínimo: {med.minStock ?? 0} {isUnit ? 'uds' : 'cajas'}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {/* 4. Empaque */}
                     <div className="flex flex-col justify-center">
@@ -3617,13 +3791,69 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </div>
 
               <div className="p-5 space-y-4">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex justify-between">
-                  <span className="text-slate-500 font-bold">Stock Actual:</span>
-                  <span className="font-black text-slate-800">
-                    {restockMed.isUnitOnly || restockMed.unitsPerBox === 1
-                      ? `${restockMed.stockUnits} unidades`
-                      : `${restockMed.stockBoxes} cajas (${restockMed.stockUnits} uds)`}
-                  </span>
+                {(() => {
+                  const s1 = getMedBranchStock(restockMed, 1);
+                  const s2 = getMedBranchStock(restockMed, 2);
+                  const isUnit = Boolean(restockMed.isUnitOnly || restockMed.unitsPerBox === 1);
+                  return (
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500 font-bold">Stock Total Actual:</span>
+                        <span className="font-black text-slate-800">
+                          {isUnit
+                            ? `${restockMed.stockUnits} unidades`
+                            : `${restockMed.stockBoxes} cajas (${restockMed.stockUnits} uds)`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200">
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                          <span className="text-[9px] font-black text-emerald-700 uppercase block">{WAREHOUSE_SUCURSAL_1}</span>
+                          <span className="text-xs font-black text-emerald-900">
+                            {isUnit ? `${s1.units} uds` : `${s1.boxes} cajas (${s1.units}u)`}
+                          </span>
+                        </div>
+                        <div className="bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5">
+                          <span className="text-[9px] font-black text-purple-700 uppercase block">{WAREHOUSE_SUCURSAL_2}</span>
+                          <span className="text-xs font-black text-purple-900">
+                            {isUnit ? `${s2.units} uds` : `${s2.boxes} cajas (${s2.units}u)`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Selector de Almacén de Destino */}
+                <div>
+                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-1.5">
+                    Almacén de Destino:
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setRestockWarehouse(WAREHOUSE_SUCURSAL_1)}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
+                        restockWarehouse === WAREHOUSE_SUCURSAL_1
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Warehouse className="w-3.5 h-3.5" />
+                      <span>Alm. Sucursal 1</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRestockWarehouse(WAREHOUSE_SUCURSAL_2)}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
+                        restockWarehouse === WAREHOUSE_SUCURSAL_2
+                          ? 'bg-purple-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Warehouse className="w-3.5 h-3.5" />
+                      <span>Alm. Sucursal 2</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Selector: Ingresar por Cajas vs Ingresar por Unidades Sueltas */}

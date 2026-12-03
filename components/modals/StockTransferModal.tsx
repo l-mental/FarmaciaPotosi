@@ -5,7 +5,21 @@ import {
   CheckCircle2, ShieldCheck, Pill, ChevronRight, FileText
 } from 'lucide-react';
 import { Medication, StockTransfer } from '@/types';
-import { DEFAULT_BRANCHES } from '@/constants';
+import {
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  WAREHOUSE_SUCURSAL_1,
+  WAREHOUSE_SUCURSAL_2,
+  getMedBranchStock,
+  isBranch2Name,
+  isBranch3Name,
+  resolveWarehouseToBranchKey
+} from '@/constants';
+
+const TRANSFER_WAREHOUSE_OPTIONS = [
+  { value: BRANCH_1_KEY, label: `${WAREHOUSE_SUCURSAL_1} (Central)` },
+  { value: BRANCH_2_KEY, label: `${WAREHOUSE_SUCURSAL_2} (Norte)` }
+];
 
 interface StockTransferModalProps {
   isOpen: boolean;
@@ -39,8 +53,8 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
   const [activeTab, setActiveTab] = useState<'NEW' | 'HISTORY'>('NEW');
   const [selectedMedId, setSelectedMedId] = useState<string>(initialMedicationId || (medications[0]?.id || ''));
   const [searchMed, setSearchMed] = useState('');
-  const [fromBranch, setFromBranch] = useState<string>(DEFAULT_BRANCHES[0] || 'Sucursal Central (Principal)');
-  const [toBranch, setToBranch] = useState<string>(DEFAULT_BRANCHES[1] || 'Sucursal 2 (Norte)');
+  const [fromBranch, setFromBranch] = useState<string>(BRANCH_1_KEY);
+  const [toBranch, setToBranch] = useState<string>(BRANCH_2_KEY);
   const [isBoxTransfer, setIsBoxTransfer] = useState(false);
   const [quantity, setQuantity] = useState<number | ''>(50);
   const [notes, setNotes] = useState('');
@@ -74,23 +88,24 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
     ).slice(0, 15);
   }, [medications, searchMed]);
 
-  // Calculate current branch stock
-  const isCentralOrigin = fromBranch.toLowerCase().includes('central') || fromBranch.toLowerCase().includes('principal');
-  const isCentralDest = toBranch.toLowerCase().includes('central') || toBranch.toLowerCase().includes('principal');
+  // Calculate current branch stock using unified warehouse/branch resolver
+  const getStockForWarehouseSelection = (med: Medication | null, branchOrWh: string): { boxes: number; units: number } => {
+    if (!med) return { boxes: 0, units: 0 };
+    if (isBranch3Name(branchOrWh)) {
+      const key3 = resolveWarehouseToBranchKey(branchOrWh, med.branchStock);
+      const entry = med.branchStock?.[key3];
+      return { boxes: entry?.boxes ?? 0, units: entry?.units ?? 0 };
+    }
+    return getMedBranchStock(med, isBranch2Name(branchOrWh) ? 2 : 1);
+  };
 
-  const originStockUnits = selectedMed 
-    ? (selectedMed.branchStock?.[fromBranch]?.units ?? (isCentralOrigin ? selectedMed.stockUnits : 0))
-    : 0;
-  const originStockBoxes = selectedMed
-    ? (selectedMed.branchStock?.[fromBranch]?.boxes ?? (isCentralOrigin ? selectedMed.stockBoxes : 0))
-    : 0;
+  const originStock = getStockForWarehouseSelection(selectedMed, fromBranch);
+  const destStock = getStockForWarehouseSelection(selectedMed, toBranch);
 
-  const destStockUnits = selectedMed 
-    ? (selectedMed.branchStock?.[toBranch]?.units ?? (isCentralDest ? selectedMed.stockUnits : 0))
-    : 0;
-  const destStockBoxes = selectedMed
-    ? (selectedMed.branchStock?.[toBranch]?.boxes ?? (isCentralDest ? selectedMed.stockBoxes : 0))
-    : 0;
+  const originStockUnits = originStock.units;
+  const originStockBoxes = originStock.boxes;
+  const destStockUnits = destStock.units;
+  const destStockBoxes = destStock.boxes;
 
   const numQuantity = typeof quantity === 'number' ? quantity : 0;
   const transferUnits = isBoxTransfer && !isUnitOnlyMed ? numQuantity * unitsPerBox : numQuantity;
@@ -395,8 +410,8 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
                       onChange={(e) => setFromBranch(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                      {DEFAULT_BRANCHES.map(b => (
-                        <option key={b} value={b}>{b}</option>
+                      {TRANSFER_WAREHOUSE_OPTIONS.map(b => (
+                        <option key={b.value} value={b.value}>{b.label}</option>
                       ))}
                     </select>
                     <div className="mt-2 text-xs flex justify-between font-bold">
@@ -429,8 +444,8 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
                       onChange={(e) => setToBranch(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                      {DEFAULT_BRANCHES.map(b => (
-                        <option key={b} value={b}>{b}</option>
+                      {TRANSFER_WAREHOUSE_OPTIONS.map(b => (
+                        <option key={b.value} value={b.value}>{b.label}</option>
                       ))}
                     </select>
                     <div className="mt-2 text-xs flex justify-between font-bold">

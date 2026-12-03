@@ -1,7 +1,22 @@
 
 import { useState, useEffect, useRef } from 'react';
-import { Medication, User, SaleItem, InsurancePlan, Customer, SaleRecord, Currency, Supplier, Purchase, PharmacyInfo, PrescriptionData, StockTransfer, CashRegisterId } from '@/types';
-import { MOCK_MEDICATIONS, MOCK_CUSTOMERS, SUPPORTED_CURRENCIES, MOCK_STAFF, MOCK_SUPPLIERS, MOCK_SALES, MOCK_PURCHASES, DEFAULT_PHARMACY_INFO, DEFAULT_DISCOUNT_PLANS } from '@/constants';
+import { Medication, User, SaleItem, InsurancePlan, Customer, SaleRecord, Currency, Supplier, Purchase, PurchaseStatus, PharmacyInfo, PrescriptionData, StockTransfer, CashRegisterId } from '@/types';
+import {
+  MOCK_MEDICATIONS,
+  MOCK_CUSTOMERS,
+  SUPPORTED_CURRENCIES,
+  MOCK_STAFF,
+  MOCK_SUPPLIERS,
+  MOCK_SALES,
+  MOCK_PURCHASES,
+  DEFAULT_PHARMACY_INFO,
+  DEFAULT_DISCOUNT_PLANS,
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  getExistingBranchKeys,
+  resolveWarehouseToBranchKey,
+  getRegisterBranch
+} from '@/constants';
 import { 
   getStoredSupabaseConfig, 
   isValidSupabaseConfig,
@@ -296,16 +311,63 @@ export const useFarmaData = () => {
     businessQR
   };
 
+  const buildBranchStockWithDelta = (
+    med: Medication,
+    warehouseOrBranch: string | undefined,
+    deltaUnits: number,
+    isUnitMed: boolean,
+    unitsPerBox: number
+  ) => {
+    const existing = med.branchStock && typeof med.branchStock === 'object' ? { ...med.branchStock } : {};
+    const { branch1Key, branch2Key } = getExistingBranchKeys(existing);
+
+    const b1UnitsInitial = existing[branch1Key]?.units ?? (med.stockUnits || 0);
+    const b2UnitsInitial = existing[branch2Key]?.units ?? 0;
+
+    const normalized: Record<string, { boxes: number; units: number }> = {
+      ...existing,
+      [branch1Key]: {
+        boxes: isUnitMed ? b1UnitsInitial : Math.floor(b1UnitsInitial / unitsPerBox),
+        units: b1UnitsInitial
+      },
+      [branch2Key]: {
+        boxes: isUnitMed ? b2UnitsInitial : Math.floor(b2UnitsInitial / unitsPerBox),
+        units: b2UnitsInitial
+      }
+    };
+
+    const targetKey = resolveWarehouseToBranchKey(warehouseOrBranch, normalized);
+    const prevTargetUnits = normalized[targetKey]?.units ?? 0;
+    const nextTargetUnits = Math.max(0, prevTargetUnits + deltaUnits);
+    normalized[targetKey] = {
+      boxes: isUnitMed ? nextTargetUnits : Math.floor(nextTargetUnits / unitsPerBox),
+      units: nextTargetUnits
+    };
+
+    const totalBranchUnits = Object.values(normalized).reduce((sum, entry) => sum + (entry?.units || 0), 0);
+    return {
+      branchStock: normalized,
+      totalBranchUnits,
+      totalBranchBoxes: isUnitMed ? totalBranchUnits : Math.floor(totalBranchUnits / unitsPerBox)
+    };
+  };
+
   const syncCentralBranchStock = (med: Medication, newUnits: number, newBoxes: number): Medication => {
     if (!med.branchStock || typeof med.branchStock !== 'object') return med;
-    const keys = Object.keys(med.branchStock);
-    const centralKey =
-      keys.find(k => /central|principal/i.test(k)) || 'Sucursal Central (Principal)';
+    const { branch1Key, branch2Key } = getExistingBranchKeys(med.branchStock);
+    const otherBranchesUnits = Object.entries(med.branchStock).reduce((sum, [k, v]) => {
+      return k === branch1Key ? sum : sum + (v?.units || 0);
+    }, 0);
+    const centralUnits = Math.max(0, newUnits - otherBranchesUnits);
+    const unitsPerBox = med.unitsPerBox || 1;
+    const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+    const centralBoxes = isUnitMed ? centralUnits : Math.floor(centralUnits / unitsPerBox);
     return {
       ...med,
       branchStock: {
         ...med.branchStock,
-        [centralKey]: { boxes: newBoxes, units: newUnits }
+        [branch1Key]: { boxes: centralBoxes, units: centralUnits },
+        ...(med.branchStock[branch2Key] ? {} : { [branch2Key]: { boxes: 0, units: 0 } })
       }
     };
   };
@@ -1232,16 +1294,20 @@ export const useFarmaData = () => {
     const nowTs = Date.now();
     const currentMedsList = latestSyncDataRef.current.medications;
     const changedMeds: Medication[] = [];
+    const saleBranch = getRegisterBranch(assignedOrActiveRegister);
 
     const updatedMeds = currentMedsList.map(med => {
       const soldItemsForMed = items.filter(item => item.medication.id === med.id);
       if (soldItemsForMed.length > 0) {
         let newBatches = [...med.batches];
-        
+        const unitsPerBox = med.unitsPerBox || 1;
+        let soldUnitsTotal = 0;
+
         soldItemsForMed.forEach(soldItem => {
+          const quantityInUnits = soldItem.isFractional ? soldItem.quantity : soldItem.quantity * unitsPerBox;
+          soldUnitsTotal += quantityInUnits;
           const batchIndex = newBatches.findIndex(b => b.lotNumber === soldItem.selectedBatch);
           if (batchIndex !== -1) {
-            const quantityInUnits = soldItem.isFractional ? soldItem.quantity : soldItem.quantity * med.unitsPerBox;
             newBatches[batchIndex] = {
               ...newBatches[batchIndex],
               quantity: Math.max(0, newBatches[batchIndex].quantity - quantityInUnits)
@@ -1250,21 +1316,18 @@ export const useFarmaData = () => {
         });
 
         const totalUnits = newBatches.reduce((sum, b) => sum + b.quantity, 0);
-        const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
-        const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / (med.unitsPerBox || 1));
-        const newStockUnits = totalUnits;
+        const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+        const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
+        const branchUpdate = buildBranchStockWithDelta(med, saleBranch, -soldUnitsTotal, isUnitMed, unitsPerBox);
 
-        const updatedItem = syncCentralBranchStock(
-          { 
-            ...med, 
-            batches: newBatches,
-            stockBoxes: newStockBoxes,
-            stockUnits: newStockUnits,
-            updatedAt: nowTs
-          },
-          newStockUnits,
-          newStockBoxes
-        );
+        const updatedItem: Medication = {
+          ...med,
+          batches: newBatches,
+          stockBoxes: newStockBoxes,
+          stockUnits: totalUnits,
+          branchStock: branchUpdate.branchStock,
+          updatedAt: nowTs
+        };
         changedMeds.push(updatedItem);
         return updatedItem;
       }
@@ -1311,10 +1374,11 @@ export const useFarmaData = () => {
     try { localStorage.setItem('FARMA_SALES', JSON.stringify(updatedSales)); } catch {}
     pushCollectionToSupabase('sales', updatedSales);
 
-    // 2. Restore exact stock back to medications and batches!
+    // 2. Restore exact stock back to medications, batches and branch!
     const nowTs = Date.now();
     const currentMedsList = latestSyncDataRef.current.medications;
     const changedMeds: Medication[] = [];
+    const saleBranch = getRegisterBranch(targetSale.cashRegister);
 
     const updatedMeds = currentMedsList.map(med => {
       const itemsToRestore = targetSale.items.filter(
@@ -1323,9 +1387,11 @@ export const useFarmaData = () => {
       if (itemsToRestore.length > 0) {
         let newBatches = [...(med.batches || [])];
         const unitsPerBox = med.unitsPerBox || 1;
+        let restoredUnitsTotal = 0;
 
         itemsToRestore.forEach(item => {
           const qtyUnitsToRestore = item.isFractional ? item.quantity : item.quantity * unitsPerBox;
+          restoredUnitsTotal += qtyUnitsToRestore;
           const batchIdx = newBatches.findIndex(b => b.lotNumber === item.selectedBatch);
           if (batchIdx !== -1) {
             newBatches[batchIdx] = {
@@ -1347,20 +1413,18 @@ export const useFarmaData = () => {
         });
 
         const totalUnits = newBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
-        const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
+        const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
         const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
+        const branchUpdate = buildBranchStockWithDelta(med, saleBranch, restoredUnitsTotal, isUnitMed, unitsPerBox);
 
-        const updatedItem = syncCentralBranchStock(
-          {
-            ...med,
-            batches: newBatches,
-            stockBoxes: newStockBoxes,
-            stockUnits: totalUnits,
-            updatedAt: nowTs
-          },
-          totalUnits,
-          newStockBoxes
-        );
+        const updatedItem: Medication = {
+          ...med,
+          batches: newBatches,
+          stockBoxes: newStockBoxes,
+          stockUnits: totalUnits,
+          branchStock: branchUpdate.branchStock,
+          updatedAt: nowTs
+        };
         changedMeds.push(updatedItem);
         return updatedItem;
       }
@@ -1404,12 +1468,23 @@ export const useFarmaData = () => {
       return { success: false, message: 'La cantidad a transferir debe ser mayor a 0.' };
     }
 
-    const currentBranchStock = med.branchStock || {};
-    const isCentralOrigin = params.fromBranch.toLowerCase().includes('central') || params.fromBranch.toLowerCase().includes('principal');
-    const isCentralDest = params.toBranch.toLowerCase().includes('central') || params.toBranch.toLowerCase().includes('principal');
+    const existingBranchStock = med.branchStock && typeof med.branchStock === 'object' ? { ...med.branchStock } : {};
+    const { branch1Key, branch2Key } = getExistingBranchKeys(existingBranchStock);
+    const normalizedBranchStock: Record<string, { boxes: number; units: number }> = {
+      ...existingBranchStock,
+      [branch1Key]: existingBranchStock[branch1Key] || { boxes: med.stockBoxes || 0, units: med.stockUnits || 0 },
+      [branch2Key]: existingBranchStock[branch2Key] || { boxes: 0, units: 0 }
+    };
 
-    const originStockUnits = currentBranchStock[params.fromBranch]?.units ?? (isCentralOrigin ? med.stockUnits : 0);
-    const originStockBoxes = currentBranchStock[params.fromBranch]?.boxes ?? (isCentralOrigin ? med.stockBoxes : 0);
+    const originKey = resolveWarehouseToBranchKey(params.fromBranch, normalizedBranchStock);
+    const destKey = resolveWarehouseToBranchKey(params.toBranch, normalizedBranchStock);
+
+    if (originKey === destKey) {
+      return { success: false, message: 'El almacén de origen y destino deben ser distintos.' };
+    }
+
+    const originStockUnits = normalizedBranchStock[originKey]?.units ?? 0;
+    const originStockBoxes = normalizedBranchStock[originKey]?.boxes ?? (isUnitMed ? originStockUnits : Math.floor(originStockUnits / unitsPerBox));
 
     if (originStockUnits < quantityUnits) {
       return {
@@ -1418,7 +1493,7 @@ export const useFarmaData = () => {
       };
     }
 
-    const destStockUnits = currentBranchStock[params.toBranch]?.units ?? (isCentralDest ? med.stockUnits : 0);
+    const destStockUnits = normalizedBranchStock[destKey]?.units ?? 0;
 
     const newOriginUnits = originStockUnits - quantityUnits;
     const newOriginBoxes = isUnitMed ? newOriginUnits : Math.floor(newOriginUnits / unitsPerBox);
@@ -1427,36 +1502,16 @@ export const useFarmaData = () => {
     const newDestBoxes = isUnitMed ? newDestUnits : Math.floor(newDestUnits / unitsPerBox);
 
     const newBranchStock = {
-      ...currentBranchStock,
-      [params.fromBranch]: { boxes: newOriginBoxes, units: newOriginUnits },
-      [params.toBranch]: { boxes: newDestBoxes, units: newDestUnits }
+      ...normalizedBranchStock,
+      [originKey]: { boxes: newOriginBoxes, units: newOriginUnits },
+      [destKey]: { boxes: newDestBoxes, units: newDestUnits }
     };
 
-    let newMainUnits = med.stockUnits;
-    let newMainBoxes = med.stockBoxes;
-    let newBatches = [...(med.batches || [])];
-
-    if (isCentralOrigin) {
-      newMainUnits = Math.max(0, med.stockUnits - quantityUnits);
-      newMainBoxes = isUnitMed ? newMainUnits : Math.floor(newMainUnits / unitsPerBox);
-      let remainingToDeduct = quantityUnits;
-      newBatches = newBatches.map(b => {
-        if (remainingToDeduct <= 0) return b;
-        const deduct = Math.min(b.quantity, remainingToDeduct);
-        remainingToDeduct -= deduct;
-        return { ...b, quantity: b.quantity - deduct };
-      });
-    } else if (isCentralDest) {
-      newMainUnits = med.stockUnits + quantityUnits;
-      newMainBoxes = isUnitMed ? newMainUnits : Math.floor(newMainUnits / unitsPerBox);
-      if (newBatches.length > 0) {
-        newBatches[0] = { ...newBatches[0], quantity: newBatches[0].quantity + quantityUnits };
-      }
-    }
+    const newMainUnits = Object.values(newBranchStock).reduce((sum, entry) => sum + (entry?.units || 0), 0);
+    const newMainBoxes = isUnitMed ? newMainUnits : Math.floor(newMainUnits / unitsPerBox);
 
     const updatedMed: Medication = {
       ...med,
-      batches: newBatches,
       stockBoxes: newMainBoxes,
       stockUnits: newMainUnits,
       branchStock: newBranchStock,
@@ -1502,6 +1557,69 @@ export const useFarmaData = () => {
     };
   };
 
+  const applyPurchaseStockToInventory = (purchase: Purchase, nowTs: number): Medication[] => {
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const changedMeds: Medication[] = [];
+
+    const updatedMeds = currentMedsList.map(med => {
+      const matchingItems = purchase.items.filter(i => i.medicationId === med.id);
+      if (matchingItems.length > 0) {
+        const newBatches = [...(med.batches || [])];
+        const unitsPerBox = med.unitsPerBox || 1;
+        const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+        let addedUnitsTotal = 0;
+
+        matchingItems.forEach(item => {
+          const addedUnits = (item.isUnitPurchase || isUnitMed) ? item.quantity : item.quantity * unitsPerBox;
+          addedUnitsTotal += addedUnits;
+          const batchIdx = newBatches.findIndex(b => b.lotNumber === item.lotNumber);
+          if (batchIdx !== -1) {
+            newBatches[batchIdx] = {
+              ...newBatches[batchIdx],
+              quantity: newBatches[batchIdx].quantity + addedUnits,
+              expiryDate: item.expiryDate || newBatches[batchIdx].expiryDate
+            };
+          } else {
+            newBatches.push({
+              lotNumber: item.lotNumber,
+              expiryDate: item.expiryDate,
+              quantity: addedUnits
+            });
+          }
+        });
+
+        const branchUpdate = buildBranchStockWithDelta(
+          med,
+          purchase.warehouseName,
+          addedUnitsTotal,
+          isUnitMed,
+          unitsPerBox
+        );
+
+        const totalUnitsFromBatches = newBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
+        const totalUnits = Math.max(branchUpdate.totalBranchUnits, totalUnitsFromBatches);
+        const totalBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
+
+        const updatedItem: Medication = {
+          ...med,
+          batches: newBatches,
+          stockBoxes: totalBoxes,
+          stockUnits: totalUnits,
+          branchStock: branchUpdate.branchStock,
+          updatedAt: nowTs
+        };
+        changedMeds.push(updatedItem);
+        return updatedItem;
+      }
+      return med;
+    });
+
+    setMedications(updatedMeds);
+    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
+    pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
+    return changedMeds;
+  };
+
   const handleRegisterPurchase = (purchase: Purchase) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
@@ -1511,64 +1629,50 @@ export const useFarmaData = () => {
       pushCollectionToSupabase('purchases', updatedPurchases);
       return updatedPurchases;
     });
-    
+
     const nowTs = Date.now();
-    const currentMedsList = latestSyncDataRef.current.medications;
-    const changedMeds: Medication[] = [];
-
-    // Update inventory
-    const updatedMeds = currentMedsList.map(med => {
-      const item = purchase.items.find(i => i.medicationId === med.id);
-      if (item) {
-        const newBatches = [...med.batches];
-        const batchIdx = newBatches.findIndex(b => b.lotNumber === item.lotNumber);
-        const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
-        const addedUnits = (item.isUnitPurchase || isUnitMed) ? item.quantity : item.quantity * (med.unitsPerBox || 1);
-        
-        if (batchIdx !== -1) {
-          newBatches[batchIdx] = {
-            ...newBatches[batchIdx],
-            quantity: newBatches[batchIdx].quantity + addedUnits,
-            expiryDate: item.expiryDate
-          };
-        } else {
-          newBatches.push({
-            lotNumber: item.lotNumber,
-            expiryDate: item.expiryDate,
-            quantity: addedUnits
-          });
-        }
-
-        const totalUnits = newBatches.reduce((sum, b) => sum + b.quantity, 0);
-        const newBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / (med.unitsPerBox || 1));
-        const updatedItem = syncCentralBranchStock(
-          {
-            ...med,
-            batches: newBatches,
-            stockBoxes: newBoxes,
-            stockUnits: totalUnits,
-            updatedAt: nowTs
-          },
-          totalUnits,
-          newBoxes
-        );
-        changedMeds.push(updatedItem);
-        return updatedItem;
-      }
-      return med;
-    });
-    setMedications(updatedMeds);
-    try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
-    pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
+    let changedMeds: Medication[] = [];
+    if (purchase.status === 'Completado') {
+      changedMeds = applyPurchaseStockToInventory(purchase, nowTs);
+    }
 
     // Auto-broadcast purchase and new stock (lightweight delta)
     broadcastSyncEvent('PURCHASE_REGISTERED', { purchase, updatedItems: changedMeds });
   };
 
+  const handleUpdatePurchaseStatus = (purchaseId: string, nextStatus: PurchaseStatus) => {
+    const targetPurchase = purchases.find(p => p.id === purchaseId);
+    if (!targetPurchase || targetPurchase.status === nextStatus) return;
+
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+
+    const updatedPurchase: Purchase = { ...targetPurchase, status: nextStatus };
+    const updatedPurchases = purchases.map(p => (p.id === purchaseId ? updatedPurchase : p));
+    setPurchases(updatedPurchases);
+    try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(updatedPurchases)); } catch {}
+    pushCollectionToSupabase('purchases', updatedPurchases);
+
+    // Si pasa de Pendiente a Completado, ingresar el stock al almacén asignado
+    if (targetPurchase.status === 'Pendiente' && nextStatus === 'Completado') {
+      const changedMeds = applyPurchaseStockToInventory(updatedPurchase, Date.now());
+      broadcastSyncEvent('MED_ITEMS_SYNC', { upserted: changedMeds });
+    }
+  };
+
   const handleAddMedication = (newMed: Medication) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    const stampedMed: Medication = { ...newMed, updatedAt: Date.now() };
+    const unitsPerBox = newMed.unitsPerBox || 1;
+    const isUnitMed = Boolean(newMed.isUnitOnly || unitsPerBox === 1);
+    const stampedMed: Medication = {
+      ...newMed,
+      branchStock: newMed.branchStock || {
+        [BRANCH_1_KEY]: { boxes: isUnitMed ? newMed.stockUnits : newMed.stockBoxes, units: newMed.stockUnits },
+        [BRANCH_2_KEY]: { boxes: 0, units: 0 }
+      },
+      updatedAt: Date.now()
+    };
     const updated = sortAlphabetical([...latestSyncDataRef.current.medications, stampedMed]);
     setMedications(updated);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
@@ -1581,11 +1685,10 @@ export const useFarmaData = () => {
   const handleUpdateMedication = (updatedMed: Medication) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    const stampedMed: Medication = syncCentralBranchStock(
-      { ...updatedMed, updatedAt: Date.now() },
-      updatedMed.stockUnits,
-      updatedMed.stockBoxes
-    );
+    const stampedBase: Medication = { ...updatedMed, updatedAt: Date.now() };
+    const stampedMed: Medication = stampedBase.branchStock
+      ? stampedBase
+      : syncCentralBranchStock(stampedBase, stampedBase.stockUnits, stampedBase.stockBoxes);
     const current = latestSyncDataRef.current.medications;
     const exists = current.some(m => m.id === stampedMed.id);
     const updated = exists
@@ -2076,6 +2179,7 @@ export const useFarmaData = () => {
     syncStaffFromCloud,
     handleCompleteSale,
     handleRegisterPurchase,
+    handleUpdatePurchaseStatus,
     handleAddMedication,
     handleUpdateMedication,
     handleDeleteMedication,

@@ -70,11 +70,104 @@ export const MOCK_SALES: SaleRecord[] = [];
 
 export const MOCK_PURCHASES: Purchase[] = [];
 
-export const DEFAULT_BRANCHES: string[] = [
-  'Sucursal Central (Principal)',
-  'Sucursal 2 (Norte)',
-  'Sucursal 3 (Sur)'
+export const BRANCH_1_KEY = 'Sucursal Central (Principal)';
+export const BRANCH_2_KEY = 'Sucursal 2 (Norte)';
+export const BRANCH_3_KEY = 'Sucursal 3 (Sur)';
+
+export const WAREHOUSE_SUCURSAL_1 = 'Almacén Sucursal 1';
+export const WAREHOUSE_SUCURSAL_2 = 'Almacén Sucursal 2';
+
+export const WAREHOUSE_OPTIONS: { value: string; label: string; branchKey: string }[] = [
+  { value: WAREHOUSE_SUCURSAL_1, label: 'Almacén Sucursal 1 (Central)', branchKey: BRANCH_1_KEY },
+  { value: WAREHOUSE_SUCURSAL_2, label: 'Almacén Sucursal 2 (Norte)', branchKey: BRANCH_2_KEY }
 ];
+
+export const DEFAULT_BRANCHES: string[] = [
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  BRANCH_3_KEY
+];
+
+export const isBranch2Name = (name?: string): boolean => {
+  if (!name) return false;
+  return /sucursal\s*2|norte|secundario|\bs2\b/i.test(name);
+};
+
+export const isBranch3Name = (name?: string): boolean => {
+  if (!name) return false;
+  return /sucursal\s*3|\bsur\b|\bs3\b/i.test(name);
+};
+
+export const getWarehouseBranchNumber = (warehouseOrBranch?: string): 1 | 2 => {
+  return isBranch2Name(warehouseOrBranch) ? 2 : 1;
+};
+
+export const normalizeWarehouseLabel = (warehouseName?: string): string => {
+  if (!warehouseName) return WAREHOUSE_SUCURSAL_1;
+  return isBranch2Name(warehouseName) ? WAREHOUSE_SUCURSAL_2 : WAREHOUSE_SUCURSAL_1;
+};
+
+export const getExistingBranchKeys = (
+  branchStock?: Record<string, { boxes: number; units: number }>
+): { branch1Key: string; branch2Key: string } => {
+  const keys = branchStock && typeof branchStock === 'object' ? Object.keys(branchStock) : [];
+  const branch2Key = keys.find(k => isBranch2Name(k)) || BRANCH_2_KEY;
+  const branch1Key =
+    keys.find(k => !isBranch2Name(k) && !isBranch3Name(k)) ||
+    BRANCH_1_KEY;
+  return { branch1Key, branch2Key };
+};
+
+export const resolveWarehouseToBranchKey = (
+  warehouseOrBranch?: string,
+  branchStock?: Record<string, { boxes: number; units: number }>
+): string => {
+  const { branch1Key, branch2Key } = getExistingBranchKeys(branchStock);
+  if (isBranch3Name(warehouseOrBranch)) {
+    const keys = branchStock ? Object.keys(branchStock) : [];
+    return keys.find(k => isBranch3Name(k)) || BRANCH_3_KEY;
+  }
+  return isBranch2Name(warehouseOrBranch) ? branch2Key : branch1Key;
+};
+
+export const getMedBranchStock = (
+  med: Medication,
+  branchNum: 1 | 2
+): { boxes: number; units: number } => {
+  const unitsPerBox = med.unitsPerBox || 1;
+  const isUnitOnly = Boolean(med.isUnitOnly || unitsPerBox === 1);
+  if (!med.branchStock || typeof med.branchStock !== 'object' || Object.keys(med.branchStock).length === 0) {
+    if (branchNum === 1) {
+      return {
+        boxes: isUnitOnly ? (med.stockUnits ?? 0) : (med.stockBoxes ?? 0),
+        units: med.stockUnits ?? 0
+      };
+    }
+    return { boxes: 0, units: 0 };
+  }
+
+  const { branch1Key, branch2Key } = getExistingBranchKeys(med.branchStock);
+  const targetKey = branchNum === 2 ? branch2Key : branch1Key;
+  const entry = med.branchStock[targetKey];
+  if (entry && typeof entry.units === 'number') {
+    const u = Math.max(0, entry.units);
+    const b = typeof entry.boxes === 'number'
+      ? Math.max(0, entry.boxes)
+      : (isUnitOnly ? u : Math.floor(u / unitsPerBox));
+    return { boxes: b, units: u };
+  }
+
+  if (branchNum === 1 && !med.branchStock[branch1Key]) {
+    const b2Units = med.branchStock[branch2Key]?.units ?? 0;
+    const remUnits = Math.max(0, (med.stockUnits ?? 0) - b2Units);
+    return {
+      boxes: isUnitOnly ? remUnits : Math.floor(remUnits / unitsPerBox),
+      units: remUnits
+    };
+  }
+
+  return { boxes: 0, units: 0 };
+};
 
 export interface CashRegisterInfo {
   id: CashRegisterId;
@@ -86,15 +179,15 @@ export interface CashRegisterInfo {
 }
 
 export const CASH_REGISTERS: CashRegisterInfo[] = [
-  { id: 'Caja 1', name: 'Caja 1', number: 1, branch: 'Sucursal Central (Principal)', branchShort: 'Sucursal 1 (Central)', color: 'emerald' },
-  { id: 'Caja 2', name: 'Caja 2', number: 2, branch: 'Sucursal Central (Principal)', branchShort: 'Sucursal 1 (Central)', color: 'blue' },
-  { id: 'Caja 3', name: 'Caja 3', number: 3, branch: 'Sucursal 2 (Norte)', branchShort: 'Sucursal 2 (Norte)', color: 'purple' },
-  { id: 'Caja 4', name: 'Caja 4', number: 4, branch: 'Sucursal 2 (Norte)', branchShort: 'Sucursal 2 (Norte)', color: 'amber' },
+  { id: 'Caja 1', name: 'Caja 1', number: 1, branch: BRANCH_1_KEY, branchShort: 'Sucursal 1 (Central)', color: 'emerald' },
+  { id: 'Caja 2', name: 'Caja 2', number: 2, branch: BRANCH_1_KEY, branchShort: 'Sucursal 1 (Central)', color: 'blue' },
+  { id: 'Caja 3', name: 'Caja 3', number: 3, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'purple' },
+  { id: 'Caja 4', name: 'Caja 4', number: 4, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'amber' },
 ];
 
 export const getRegisterBranch = (registerId?: string): string => {
   if (registerId === 'Caja 3' || registerId === 'Caja 4') {
-    return 'Sucursal 2 (Norte)';
+    return BRANCH_2_KEY;
   }
-  return 'Sucursal Central (Principal)';
+  return BRANCH_1_KEY;
 };

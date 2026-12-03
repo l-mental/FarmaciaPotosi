@@ -8,7 +8,7 @@ import {
   Ban, RotateCcw
 } from 'lucide-react';
 import { Medication, SaleItem, InsurancePlan, PrescriptionData, Customer, SaleRecord, PharmacyInfo, User as UserType, CashRegisterId } from '@/types';
-import { DEFAULT_DISCOUNT_PLANS, CASH_REGISTERS, getRegisterBranch } from '@/constants';
+import { DEFAULT_DISCOUNT_PLANS, CASH_REGISTERS, getRegisterBranch, getMedBranchStock, isBranch2Name } from '@/constants';
 import { generateBolivianInvoice, generate5x8Invoice, exportSingleInvoiceToExcel } from '../lib/invoiceUtils';
 
 interface PosSystemProps {
@@ -519,6 +519,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 const now = Date.now();
                 const isExpired = expTime ? expTime < now : false;
                 const isNearExpiry = expTime && !isExpired ? (expTime - now < 90 * 86400000) : false;
+                const activeBranchNum: 1 | 2 = isBranch2Name(getRegisterBranch(selectedRegister)) ? 2 : 1;
+                const branchStock = getMedBranchStock(med, activeBranchNum);
+                const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
+                const branchStockValue = isUnitMed ? branchStock.units : branchStock.boxes;
 
                 return (
                   <div key={med.id} className="group bg-white rounded-2xl p-4 md:p-5 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-500/30 transition-all duration-200 flex flex-col h-fit">
@@ -562,12 +566,12 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <div className="flex items-center gap-2 mb-1.5">
                     <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
                       <div 
-                        className={`h-full rounded-full ${(med.isUnitOnly || med.unitsPerBox === 1 ? med.stockUnits : med.stockBoxes) < 10 ? 'bg-rose-500' : 'bg-emerald-500'}`}
-                        style={{ width: `${Math.min(100, ((med.isUnitOnly || med.unitsPerBox === 1 ? med.stockUnits : med.stockBoxes) / 50) * 100)}%` }}
+                        className={`h-full rounded-full ${branchStockValue < 10 ? 'bg-rose-500' : activeBranchNum === 2 ? 'bg-purple-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${Math.min(100, (branchStockValue / 50) * 100)}%` }}
                       ></div>
                     </div>
-                    <span className="text-[9px] font-black text-slate-400 uppercase">
-                      {med.isUnitOnly || med.unitsPerBox === 1 ? `${med.stockUnits} Unidades` : `${med.stockBoxes} Cajas`}
+                    <span className={`text-[9px] font-black uppercase ${branchStockValue <= 0 ? 'text-rose-600' : activeBranchNum === 2 ? 'text-purple-700' : 'text-emerald-700'}`}>
+                      Suc.{activeBranchNum}: {isUnitMed ? `${branchStock.units} uds` : `${branchStock.boxes} cajas`}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">

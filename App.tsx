@@ -64,6 +64,7 @@ const AppContent: React.FC = () => {
     syncStaffFromCloud,
     handleCompleteSale,
     handleRegisterPurchase,
+    handleUpdatePurchaseStatus,
     handleAddMedication,
     handleUpdateMedication,
     handleDeleteMedication,
@@ -284,6 +285,7 @@ const AppContent: React.FC = () => {
                   suppliers={suppliers}
                   medications={medications}
                   onRegister={handleRegisterPurchase}
+                  onUpdateStatus={handleUpdatePurchaseStatus}
                   currencySymbol={currency.symbol}
                 />
               ) : <Navigate to={defaultPath} replace />

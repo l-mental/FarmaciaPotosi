@@ -1,11 +1,19 @@
-
-import React, { useState } from 'react';
-import { 
-  ShoppingBag, Plus, Search, Filter, RefreshCcw, Calendar, 
-  Warehouse, Truck, CheckCircle2, Clock, Ban, FileText, 
-  Eye, Lock, Download, ChevronRight, X, Trash2, Pill, User as UserIcon
+import React, { useState, useMemo } from 'react';
+import {
+  ShoppingBag, Plus, Search, Filter,
+  Warehouse, CheckCircle2, Clock, Ban, FileText,
+  Eye, Download, X, Trash2, Pill, User as UserIcon, Building2, PackageCheck
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { Purchase, Supplier, Medication, PurchaseItem, PurchaseStatus } from '@/types';
+import {
+  WAREHOUSE_SUCURSAL_1,
+  WAREHOUSE_SUCURSAL_2,
+  WAREHOUSE_OPTIONS,
+  isBranch2Name,
+  normalizeWarehouseLabel,
+  getMedBranchStock
+} from '@/constants';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface PurchasesManagerProps {
@@ -13,17 +21,21 @@ interface PurchasesManagerProps {
   suppliers: Supplier[];
   medications: Medication[];
   onRegister: (purchase: Purchase) => void;
+  onUpdateStatus?: (purchaseId: string, status: PurchaseStatus) => void;
   currencySymbol: string;
 }
 
-const PurchasesManager: React.FC<PurchasesManagerProps> = ({ 
-  purchases, 
-  suppliers, 
-  medications, 
+const PurchasesManager: React.FC<PurchasesManagerProps> = ({
+  purchases,
+  suppliers,
+  medications,
   onRegister,
-  currencySymbol 
+  onUpdateStatus,
+  currencySymbol
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [warehouseFilter, setWarehouseFilter] = useState<'ALL' | 'SUCURSAL_1' | 'SUCURSAL_2'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | PurchaseStatus>('ALL');
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
 
@@ -31,9 +43,10 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   const [newPurchase, setNewPurchase] = useState<Partial<Purchase>>({
     invoiceNumber: '',
     supplierId: '',
-    warehouseName: 'Almacén Principal S1',
+    warehouseName: WAREHOUSE_SUCURSAL_1,
     status: 'Completado',
     items: [],
+    total: 0,
     registrationDate: new Date().toLocaleDateString('es-BO')
   });
 
@@ -46,6 +59,13 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     isUnitPurchase: false
   });
 
+  const selectedMedForItem = useMemo(
+    () => medications.find(m => m.id === newItem.medicationId) || null,
+    [medications, newItem.medicationId]
+  );
+
+  const selectedTargetBranchNum: 1 | 2 = isBranch2Name(newPurchase.warehouseName) ? 2 : 1;
+
   const handleAddItem = () => {
     if (!newItem.medicationId || !newItem.quantity || !newItem.costPrice || !newItem.lotNumber || !newItem.expiryDate) {
       alert('Por favor complete todos los campos del producto.');
@@ -55,7 +75,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     const medication = medications.find(m => m.id === newItem.medicationId);
     if (!medication) return;
 
-    const subtotal = (newItem.quantity || 0) * (newItem.costPrice || 0);
+    const subtotal = parseFloat(((newItem.quantity || 0) * (newItem.costPrice || 0)).toFixed(2));
     const item: PurchaseItem = {
       medicationId: medication.id,
       medicationName: medication.name,
@@ -70,7 +90,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     setNewPurchase(prev => ({
       ...prev,
       items: [...(prev.items || []), item],
-      total: (prev.total || 0) + subtotal
+      total: parseFloat((((prev.total || 0) + subtotal)).toFixed(2))
     }));
 
     setNewItem({
@@ -88,7 +108,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     setNewPurchase(prev => ({
       ...prev,
       items: prev.items!.filter((_, i) => i !== index),
-      total: (prev.total || 0) - itemToRemove.subtotal
+      total: Math.max(0, parseFloat(((prev.total || 0) - itemToRemove.subtotal).toFixed(2)))
     }));
   };
 
@@ -99,16 +119,17 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     }
 
     const supplier = suppliers.find(s => s.id === newPurchase.supplierId);
-    
+    const chosenWarehouse = normalizeWarehouseLabel(newPurchase.warehouseName);
+
     const completedPurchase: Purchase = {
       id: (purchases.length + 1).toString(),
       timestamp: new Date().toISOString(),
       invoiceNumber: newPurchase.invoiceNumber!,
       supplierId: newPurchase.supplierId!,
       supplierName: supplier?.name || 'Desconocido',
-      warehouseName: newPurchase.warehouseName || 'Almacén Principal S1',
+      warehouseName: chosenWarehouse,
       total: newPurchase.total || 0,
-      status: newPurchase.status as PurchaseStatus || 'Completado',
+      status: (newPurchase.status as PurchaseStatus) || 'Completado',
       items: newPurchase.items!,
       registrationDate: new Date().toLocaleDateString('es-BO')
     };
@@ -118,43 +139,208 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     setNewPurchase({
       invoiceNumber: '',
       supplierId: '',
-      warehouseName: 'Almacén Principal S1',
+      warehouseName: WAREHOUSE_SUCURSAL_1,
       status: 'Completado',
       items: [],
+      total: 0,
       registrationDate: new Date().toLocaleDateString('es-BO')
     });
   };
 
-  const filteredPurchases = purchases.filter(p => 
-    p.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.supplierName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredPurchases = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return purchases.filter(p => {
+      const normalizedWh = normalizeWarehouseLabel(p.warehouseName);
+      const isSuc2 = isBranch2Name(p.warehouseName);
 
-  const stats = {
-    total: purchases.length,
-    completed: purchases.filter(p => p.status === 'Completado').length,
-    pending: purchases.filter(p => p.status === 'Pendiente').length,
-    canceled: purchases.filter(p => p.status === 'Cancelado').length
+      if (warehouseFilter === 'SUCURSAL_1' && isSuc2) return false;
+      if (warehouseFilter === 'SUCURSAL_2' && !isSuc2) return false;
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+
+      if (!q) return true;
+      return (
+        p.invoiceNumber.toLowerCase().includes(q) ||
+        p.supplierName.toLowerCase().includes(q) ||
+        normalizedWh.toLowerCase().includes(q)
+      );
+    });
+  }, [purchases, searchTerm, warehouseFilter, statusFilter]);
+
+  const stats = useMemo(() => {
+    const suc1Purchases = purchases.filter(p => !isBranch2Name(p.warehouseName));
+    const suc2Purchases = purchases.filter(p => isBranch2Name(p.warehouseName));
+    return {
+      total: purchases.length,
+      completed: purchases.filter(p => p.status === 'Completado').length,
+      pending: purchases.filter(p => p.status === 'Pendiente').length,
+      canceled: purchases.filter(p => p.status === 'Cancelado').length,
+      suc1Count: suc1Purchases.length,
+      suc1Total: suc1Purchases
+        .filter(p => p.status !== 'Cancelado')
+        .reduce((sum, p) => sum + (p.total || 0), 0),
+      suc2Count: suc2Purchases.length,
+      suc2Total: suc2Purchases
+        .filter(p => p.status !== 'Cancelado')
+        .reduce((sum, p) => sum + (p.total || 0), 0)
+    };
+  }, [purchases]);
+
+  const handleExportExcel = () => {
+    const rows = filteredPurchases.map(p => ({
+      ID: p.id,
+      Fecha: p.registrationDate,
+      Factura: p.invoiceNumber,
+      Proveedor: p.supplierName,
+      Almacen: normalizeWarehouseLabel(p.warehouseName),
+      Items: p.items.length,
+      Total: p.total,
+      Estado: p.status
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Compras');
+    XLSX.writeFile(wb, `Compras_Almacenes_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const handleReceivePendingPurchase = (purchase: Purchase) => {
+    if (!onUpdateStatus) return;
+    const whLabel = normalizeWarehouseLabel(purchase.warehouseName);
+    if (confirm(`¿Confirmar recepción de la compra #${purchase.invoiceNumber} e ingresar el stock a ${whLabel}?`)) {
+      onUpdateStatus(purchase.id, 'Completado');
+      if (selectedPurchase?.id === purchase.id) {
+        setSelectedPurchase({ ...purchase, status: 'Completado' });
+      }
+    }
+  };
+
+  const renderWarehouseBadge = (warehouseName?: string) => {
+    const isSuc2 = isBranch2Name(warehouseName);
+    const label = normalizeWarehouseLabel(warehouseName);
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wide border ${
+          isSuc2
+            ? 'bg-purple-50 text-purple-700 border-purple-200'
+            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        }`}
+      >
+        <Warehouse className="w-2.5 h-2.5 shrink-0" />
+        {label}
+      </span>
+    );
+  };
+
+  const renderStatusBadge = (status: PurchaseStatus) => {
+    if (status === 'Completado') {
+      return (
+        <span className="px-2.5 py-0.5 bg-emerald-600 text-white rounded-md text-[9px] font-black inline-flex items-center gap-1 shadow-sm">
+          <CheckCircle2 className="w-2.5 h-2.5" /> Completado
+        </span>
+      );
+    }
+    if (status === 'Pendiente') {
+      return (
+        <span className="px-2.5 py-0.5 bg-amber-500 text-white rounded-md text-[9px] font-black inline-flex items-center gap-1 shadow-sm">
+          <Clock className="w-2.5 h-2.5" /> Pendiente
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-0.5 bg-rose-500 text-white rounded-md text-[9px] font-black inline-flex items-center gap-1 shadow-sm">
+        <Ban className="w-2.5 h-2.5" /> Cancelado
+      </span>
+    );
   };
 
   return (
     <div className="p-3 md:p-4 space-y-4 pb-28 md:pb-12">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-600/20">
             <ShoppingBag className="text-white w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-slate-800 tracking-tight">Lista de Compras</h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Gestión de registros de compras</p>
+            <h2 className="text-xl font-black text-slate-800 tracking-tight">Compras y Recepción en Almacén</h2>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+              Control de ingresos para Almacén Sucursal 1 y Almacén Sucursal 2
+            </p>
           </div>
         </div>
-        <button 
+        <button
           onClick={() => setIsAddingNew(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
         >
-          <Plus className="w-3.5 h-3.5" /> Nuevo
+          <Plus className="w-3.5 h-3.5" /> Nueva Compra
+        </button>
+      </div>
+
+      {/* 2-Warehouse Control Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setWarehouseFilter(prev => prev === 'SUCURSAL_1' ? 'ALL' : 'SUCURSAL_1')}
+          className={`text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+            warehouseFilter === 'SUCURSAL_1'
+              ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-500/20 shadow-sm'
+              : 'bg-white border-slate-200 hover:border-emerald-300 shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-black text-slate-800 uppercase">{WAREHOUSE_SUCURSAL_1}</p>
+                {warehouseFilter === 'SUCURSAL_1' && (
+                  <span className="text-[9px] font-black bg-emerald-600 text-white px-1.5 py-0.5 rounded">Filtrado</span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 font-bold">
+                {stats.suc1Count} {stats.suc1Count === 1 ? 'compra registrada' : 'compras registradas'}
+              </p>
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <span className="text-[9px] font-black text-slate-400 uppercase block">Invertido</span>
+            <span className="text-base font-black text-emerald-700 font-mono">
+              {currencySymbol} {stats.suc1Total.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setWarehouseFilter(prev => prev === 'SUCURSAL_2' ? 'ALL' : 'SUCURSAL_2')}
+          className={`text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+            warehouseFilter === 'SUCURSAL_2'
+              ? 'bg-purple-50 border-purple-400 ring-2 ring-purple-500/20 shadow-sm'
+              : 'bg-white border-slate-200 hover:border-purple-300 shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+              <Warehouse className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-black text-slate-800 uppercase">{WAREHOUSE_SUCURSAL_2}</p>
+                {warehouseFilter === 'SUCURSAL_2' && (
+                  <span className="text-[9px] font-black bg-purple-600 text-white px-1.5 py-0.5 rounded">Filtrado</span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 font-bold">
+                {stats.suc2Count} {stats.suc2Count === 1 ? 'compra registrada' : 'compras registradas'}
+              </p>
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <span className="text-[9px] font-black text-slate-400 uppercase block">Invertido</span>
+            <span className="text-base font-black text-purple-700 font-mono">
+              {currencySymbol} {stats.suc2Total.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
         </button>
       </div>
 
@@ -163,24 +349,81 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         <div className="bg-blue-700 px-4 py-2 flex justify-between items-center text-white">
           <div className="flex items-center gap-2">
             <Filter className="w-3.5 h-3.5" />
-            <span className="text-[10px] font-black uppercase tracking-widest">Filtros</span>
+            <span className="text-[10px] font-black uppercase tracking-widest">Filtros por Almacén y Búsqueda</span>
           </div>
+          {(warehouseFilter !== 'ALL' || statusFilter !== 'ALL' || searchTerm) && (
+            <button
+              type="button"
+              onClick={() => {
+                setWarehouseFilter('ALL');
+                setStatusFilter('ALL');
+                setSearchTerm('');
+              }}
+              className="text-[10px] font-black uppercase tracking-wider bg-white/15 hover:bg-white/25 px-2.5 py-0.5 rounded transition-colors"
+            >
+              Limpiar
+            </button>
+          )}
         </div>
-        <div className="p-3 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-          <div className="relative">
+        <div className="p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+          <div className="relative md:col-span-5">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
-            <input 
+            <input
               type="text"
-              placeholder="Nº de compra..."
+              placeholder="Buscar Nº de factura, proveedor o almacén..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"
             />
           </div>
-          <div className="flex gap-2 col-span-1 md:col-span-3">
-             <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-600/20">
-                <Filter className="w-3.5 h-3.5" /> Filtrar
-             </button>
+
+          <div className="md:col-span-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('ALL')}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all ${
+                warehouseFilter === 'ALL'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Todos ({stats.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('SUCURSAL_1')}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all ${
+                warehouseFilter === 'SUCURSAL_1'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              Sucursal 1 ({stats.suc1Count})
+            </button>
+            <button
+              type="button"
+              onClick={() => setWarehouseFilter('SUCURSAL_2')}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all ${
+                warehouseFilter === 'SUCURSAL_2'
+                  ? 'bg-purple-600 text-white shadow-sm'
+                  : 'bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100'
+              }`}
+            >
+              Sucursal 2 ({stats.suc2Count})
+            </button>
+          </div>
+
+          <div className="md:col-span-3">
+            <select
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value as any)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none"
+            >
+              <option value="ALL">Estado: Todos</option>
+              <option value="Completado">Completados ({stats.completed})</option>
+              <option value="Pendiente">Pendientes ({stats.pending})</option>
+              <option value="Cancelado">Cancelados ({stats.canceled})</option>
+            </select>
           </div>
         </div>
       </div>
@@ -192,16 +435,16 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
             <div className="w-5 h-5 bg-blue-600 rounded-full flex items-center justify-center">
               <span className="text-[10px] text-white font-bold">i</span>
             </div>
-            <span className="text-xs font-bold text-slate-600">Total: <span className="font-black text-slate-800">{stats.total} compras</span></span>
+            <span className="text-xs font-bold text-slate-600">Mostrando: <span className="font-black text-slate-800">{filteredPurchases.length} compras</span></span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 bg-blue-400 rounded-full flex items-center justify-center">
+            <div className="w-5 h-5 bg-emerald-500 rounded-full flex items-center justify-center">
               <CheckCircle2 className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="text-xs font-bold text-slate-600">Completadas: <span className="font-black text-slate-800">{stats.completed}</span></span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 bg-blue-300 rounded-full flex items-center justify-center">
+            <div className="w-5 h-5 bg-amber-500 rounded-full flex items-center justify-center">
               <Clock className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="text-xs font-bold text-slate-600">Pendientes: <span className="font-black text-slate-800">{stats.pending}</span></span>
@@ -214,10 +457,11 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
           </div>
         </div>
         <div className="flex gap-2 w-full lg:w-auto">
-          <button className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-1.5 border border-slate-200 bg-white text-rose-600 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm">
-            <Download className="w-3 h-3 rotate-180" /> Exportar PDF
-          </button>
-          <button className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-1.5 border border-slate-200 bg-white text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-1.5 border border-slate-200 bg-white text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm"
+          >
             <Download className="w-3 h-3" /> Exportar Excel
           </button>
         </div>
@@ -234,23 +478,37 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
             <div
               key={`mob-p-${purchase.id}`}
               onClick={() => setSelectedPurchase(purchase)}
-              className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2 active:bg-slate-50 cursor-pointer"
+              className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5 active:bg-slate-50 cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <span className="text-[10px] font-black text-blue-700 uppercase">Fact. #{purchase.invoiceNumber}</span>
                   <p className="text-sm font-black text-slate-800 uppercase truncate">{purchase.supplierName}</p>
-                  <p className="text-[11px] text-slate-500">{purchase.registrationDate} · {purchase.warehouseName}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {renderWarehouseBadge(purchase.warehouseName)}
+                    <span className="text-[10px] text-slate-400 font-bold">{purchase.registrationDate}</span>
+                  </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <span className="text-sm font-black text-blue-700 font-mono tabular-nums">
+                <div className="text-right shrink-0 space-y-1">
+                  <span className="text-sm font-black text-blue-700 font-mono tabular-nums block">
                     {currencySymbol} {purchase.total.toLocaleString()}
                   </span>
-                  <span className="block text-[9px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded mt-1">
-                    {purchase.status}
-                  </span>
+                  {renderStatusBadge(purchase.status)}
                 </div>
               </div>
+              {purchase.status === 'Pendiente' && onUpdateStatus && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleReceivePendingPurchase(purchase);
+                  }}
+                  className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  Recibir en {normalizeWarehouseLabel(purchase.warehouseName)}
+                </button>
+              )}
             </div>
           ))
         )}
@@ -266,51 +524,73 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Fecha</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Número</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest">Proveedor</th>
+                <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest">Almacén</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-right">Total</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Estado</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-bold">
-              {filteredPurchases.map((purchase) => (
-                <tr key={purchase.id} className="hover:bg-slate-50/50 transition-all group">
-                  <td className="px-4 py-2 text-[10px] text-center text-slate-600">{purchase.id}</td>
-                  <td className="px-4 py-2 text-center">
-                    <span className="text-[10px] font-black text-slate-500 uppercase">
-                      {purchase.registrationDate}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-[10px] font-bold text-slate-700 text-center">{purchase.invoiceNumber}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                       <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                          <UserIcon className="w-3 h-3 text-blue-500" />
-                       </div>
-                       <p className="text-[10px] font-black text-slate-800 leading-tight uppercase truncate max-w-[120px]">{purchase.supplierName}</p>
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <span className="text-[11px] text-blue-800 font-black">
-                      {currencySymbol} {purchase.total.toLocaleString()}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-center">
-                    <span className="px-2 py-0.5 bg-blue-500 text-white rounded text-[8px] font-black inline-flex items-center gap-1 mx-auto shadow-sm">
-                       <CheckCircle2 className="w-2.5 h-2.5" /> {purchase.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center justify-center gap-1.5">
-                       <button 
-                         onClick={() => setSelectedPurchase(purchase)}
-                         className="p-1 text-slate-300 hover:text-emerald-500 rounded-full transition-all"
-                       >
-                          <Eye className="w-3.5 h-3.5" />
-                       </button>
-                    </div>
+              {filteredPurchases.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-slate-400 text-xs font-bold">
+                    No se encontraron compras registradas con los filtros seleccionados.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredPurchases.map((purchase) => (
+                  <tr key={purchase.id} className="hover:bg-slate-50/50 transition-all group">
+                    <td className="px-4 py-2.5 text-[10px] text-center text-slate-600">{purchase.id}</td>
+                    <td className="px-4 py-2.5 text-center">
+                      <span className="text-[10px] font-black text-slate-500 uppercase">
+                        {purchase.registrationDate}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-[10px] font-bold text-slate-700 text-center">{purchase.invoiceNumber}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                          <UserIcon className="w-3 h-3 text-blue-500" />
+                        </div>
+                        <p className="text-[10px] font-black text-slate-800 leading-tight uppercase truncate max-w-[140px]">{purchase.supplierName}</p>
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {renderWarehouseBadge(purchase.warehouseName)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <span className="text-[11px] text-blue-800 font-black font-mono">
+                        {currencySymbol} {purchase.total.toLocaleString()}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      {renderStatusBadge(purchase.status)}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center justify-center gap-1.5">
+                        {purchase.status === 'Pendiente' && onUpdateStatus && (
+                          <button
+                            type="button"
+                            onClick={() => handleReceivePendingPurchase(purchase)}
+                            className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 transition-all"
+                            title="Confirmar recepción e ingresar stock al almacén"
+                          >
+                            <PackageCheck className="w-3 h-3" /> Recibir
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPurchase(purchase)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                          title="Ver detalle de compra"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -319,28 +599,30 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       {/* Register Purchase Modal */}
       <AnimatePresence>
         {isAddingNew && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div 
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4">
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsAddingNew(false)}
               className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[90vh]"
+              className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[92vh]"
             >
-              <div className="p-6 bg-blue-600 text-white flex justify-between items-center">
-                <div className="flex items-center gap-4">
+              <div className="p-5 sm:p-6 bg-blue-600 text-white flex justify-between items-center shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4">
                   <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
                     <Plus className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-black">Registrar Nueva Compra</h3>
-                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">Añadir stock desde proveedores</p>
+                    <h3 className="text-lg sm:text-xl font-black">Registrar Nueva Compra</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">
+                      Elige si el ingreso va a Almacén Sucursal 1 o Almacén Sucursal 2
+                    </p>
                   </div>
                 </div>
                 <button onClick={() => setIsAddingNew(false)} className="p-2 hover:bg-white/10 rounded-full transition-all">
@@ -348,13 +630,50 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 </button>
               </div>
 
-              <div className="p-6 overflow-y-auto space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Proveedor</label>
-                    <select 
+              <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+                {/* 2-Button Direct Warehouse Selection Banner */}
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
+                    1. Seleccionar Almacén de Destino *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {WAREHOUSE_OPTIONS.map((opt) => {
+                      const isSelected = normalizeWarehouseLabel(newPurchase.warehouseName) === opt.value;
+                      const isSuc2 = opt.value === WAREHOUSE_SUCURSAL_2;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setNewPurchase({ ...newPurchase, warehouseName: opt.value })}
+                          className={`p-3 rounded-2xl border-2 text-left transition-all flex items-center gap-3 ${
+                            isSelected
+                              ? isSuc2
+                                ? 'bg-purple-600 border-purple-400 text-white shadow-md'
+                                : 'bg-emerald-600 border-emerald-400 text-white shadow-md'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <div className={`p-2 rounded-xl ${isSelected ? 'bg-white/20 text-white' : isSuc2 ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                            <Warehouse className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-black uppercase">{opt.value}</div>
+                            <div className={`text-[10px] font-bold ${isSelected ? 'text-white/85' : 'text-slate-400'}`}>
+                              {isSuc2 ? 'Suma stock a Sucursal 2 (Norte)' : 'Suma stock a Sucursal 1 (Central)'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="space-y-1 md:col-span-2">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Proveedor *</label>
+                    <select
                       value={newPurchase.supplierId}
-                      onChange={e => setNewPurchase({...newPurchase, supplierId: e.target.value})}
+                      onChange={e => setNewPurchase({ ...newPurchase, supplierId: e.target.value })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
                     >
                       <option value="">Seleccionar Proveedor</option>
@@ -362,30 +681,30 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nº Factura / Documento</label>
-                    <input 
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nº Factura / Documento *</label>
+                    <input
                       type="text"
                       value={newPurchase.invoiceNumber}
-                      onChange={e => setNewPurchase({...newPurchase, invoiceNumber: e.target.value})}
+                      onChange={e => setNewPurchase({ ...newPurchase, invoiceNumber: e.target.value })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
                       placeholder="Ej: FAC-12345"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Almacén de Destino</label>
-                    <select 
-                       value={newPurchase.warehouseName}
-                       onChange={e => setNewPurchase({...newPurchase, warehouseName: e.target.value})}
-                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Estado del Ingreso</label>
+                    <select
+                      value={newPurchase.status}
+                      onChange={e => setNewPurchase({ ...newPurchase, status: e.target.value as PurchaseStatus })}
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
                     >
-                       <option>Almacén Principal S1</option>
-                       <option>Depósito Secundario</option>
+                      <option value="Completado">Completado (Suma stock ahora)</option>
+                      <option value="Pendiente">Pendiente (Por recibir)</option>
                     </select>
                   </div>
                 </div>
 
                 {/* Products Selector */}
-                <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200 space-y-4">
+                <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Añadir Productos</h4>
                     <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm">
@@ -411,8 +730,8 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                     <div className="col-span-1 md:col-span-2 space-y-1">
-                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Medicamento</label>
-                       <select 
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Medicamento</label>
+                      <select
                         value={newItem.medicationId}
                         onChange={e => {
                           const medId = e.target.value;
@@ -426,41 +745,42 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                           });
                         }}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                       >
-                         <option value="">Seleccionar Medicamento</option>
-                         {medications.map(m => (
-                           <option key={m.id} value={m.id}>
-                             {m.name} ({m.isUnitOnly || m.unitsPerBox === 1 ? 'Solo Unidades' : `${m.unitsPerBox} uds/caja`})
-                           </option>
-                         ))}
-                       </select>
+                      >
+                        <option value="">Seleccionar Medicamento</option>
+                        {medications.map(m => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.isUnitOnly || m.unitsPerBox === 1 ? 'Solo Unidades' : `${m.unitsPerBox} uds/caja`})
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="space-y-1">
-                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
-                         {newItem.isUnitPurchase ? 'Cantidad (Unidades)' : 'Cantidad (Cajas)'}
-                       </label>
-                       <input 
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
+                        {newItem.isUnitPurchase ? 'Cantidad (Unidades)' : 'Cantidad (Cajas)'}
+                      </label>
+                      <input
                         type="number"
                         min="1"
                         value={newItem.quantity}
-                        onChange={e => setNewItem({...newItem, quantity: parseInt(e.target.value) || 0})}
+                        onChange={e => setNewItem({ ...newItem, quantity: parseInt(e.target.value) || 0 })}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                       />
+                      />
                     </div>
                     <div className="space-y-1">
-                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
-                         {newItem.isUnitPurchase ? 'Costo por Unidad' : 'Costo por Caja'}
-                       </label>
-                       <input 
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
+                        {newItem.isUnitPurchase ? 'Costo por Unidad' : 'Costo por Caja'}
+                      </label>
+                      <input
                         type="number"
                         min="0"
                         step="0.1"
                         value={newItem.costPrice}
-                        onChange={e => setNewItem({...newItem, costPrice: parseFloat(e.target.value) || 0})}
+                        onChange={e => setNewItem({ ...newItem, costPrice: parseFloat(e.target.value) || 0 })}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                       />
+                      />
                     </div>
-                    <button 
+                    <button
+                      type="button"
                       onClick={handleAddItem}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                     >
@@ -468,32 +788,47 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       <span className="text-[10px] font-black uppercase tracking-widest">Añadir</span>
                     </button>
                   </div>
-                  
+
+                  {selectedMedForItem && (() => {
+                    const whStock = getMedBranchStock(selectedMedForItem, selectedTargetBranchNum);
+                    const isUnitOnly = Boolean(selectedMedForItem.isUnitOnly || selectedMedForItem.unitsPerBox === 1);
+                    return (
+                      <div className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-[11px] font-bold text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          Stock actual en <strong className={selectedTargetBranchNum === 2 ? 'text-purple-700' : 'text-emerald-700'}>{normalizeWarehouseLabel(newPurchase.warehouseName)}</strong>:
+                        </span>
+                        <span className="font-black text-slate-900">
+                          {isUnitOnly ? `${whStock.units} unidades` : `${whStock.boxes} cajas (${whStock.units} unidades)`}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                     <div className="space-y-1">
-                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Nº Lote</label>
-                       <input 
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Nº Lote</label>
+                      <input
                         type="text"
                         placeholder="Ej: LOTE-882"
                         value={newItem.lotNumber}
-                        onChange={e => setNewItem({...newItem, lotNumber: e.target.value})}
+                        onChange={e => setNewItem({ ...newItem, lotNumber: e.target.value })}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                       />
+                      />
                     </div>
                     <div className="space-y-1">
-                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Fecha Vencimiento</label>
-                       <input 
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Fecha Vencimiento</label>
+                      <input
                         type="date"
                         value={newItem.expiryDate}
-                        onChange={e => setNewItem({...newItem, expiryDate: e.target.value})}
+                        onChange={e => setNewItem({ ...newItem, expiryDate: e.target.value })}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
-                       />
+                      />
                     </div>
                   </div>
                 </div>
 
                 {/* Items List */}
-                <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="border border-slate-200 rounded-2xl overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-slate-100">
                       <tr>
@@ -514,11 +849,11 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                           </td>
                           <td className="px-4 py-3 text-xs text-right">{currencySymbol} {item.costPrice}</td>
                           <td className="px-4 py-3 text-[10px] text-slate-500">
-                             {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
+                            {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
                           </td>
                           <td className="px-4 py-3 text-xs text-right text-blue-600">{currencySymbol} {item.subtotal}</td>
                           <td className="px-4 py-3 text-center">
-                            <button onClick={() => handleRemoveItem(idx)} className="text-rose-500 hover:scale-110 transition-all">
+                            <button type="button" onClick={() => handleRemoveItem(idx)} className="text-rose-500 hover:scale-110 transition-all">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </td>
@@ -533,20 +868,27 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   </table>
                 </div>
 
-                <div className="flex justify-between items-center p-4 bg-blue-50 rounded-xl border border-blue-100">
-                   <span className="text-xs font-black text-blue-800 uppercase tracking-widest">Inversión Total Estimada</span>
-                   <span className="text-xl font-black text-blue-600">{currencySymbol} {(newPurchase.total || 0).toLocaleString()}</span>
+                <div className="flex flex-wrap justify-between items-center gap-2 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                  <div>
+                    <span className="text-xs font-black text-blue-800 uppercase tracking-widest block">Inversión Total Estimada</span>
+                    <span className="text-[10px] font-bold text-blue-600">
+                      Destino: {normalizeWarehouseLabel(newPurchase.warehouseName)} · Estado: {newPurchase.status}
+                    </span>
+                  </div>
+                  <span className="text-xl font-black text-blue-600">{currencySymbol} {(newPurchase.total || 0).toLocaleString()}</span>
                 </div>
               </div>
 
-              <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3 mt-auto">
-                <button 
+              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3 mt-auto shrink-0">
+                <button
+                  type="button"
                   onClick={() => setIsAddingNew(false)}
                   className="px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 hover:bg-slate-200 transition-all"
                 >
                   Cancelar
                 </button>
-                <button 
+                <button
+                  type="button"
                   onClick={handleSubmitPurchase}
                   className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95"
                 >
@@ -562,96 +904,107 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       <AnimatePresence>
         {selectedPurchase && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div 
-               initial={{ opacity: 0 }}
-               animate={{ opacity: 1 }}
-               exit={{ opacity: 0 }}
-               onClick={() => setSelectedPurchase(null)}
-               className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedPurchase(null)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
             />
-            <motion.div 
-               initial={{ opacity: 0, scale: 0.95, y: 20 }}
-               animate={{ opacity: 1, scale: 1, y: 0 }}
-               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-               className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-y-auto max-h-[90dvh]"
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-y-auto max-h-[90dvh]"
             >
-               <div className="p-6 bg-emerald-600 text-white flex justify-between items-center">
-                  <div className="flex items-center gap-4">
-                     <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-                        <FileText className="w-6 h-6" />
-                     </div>
-                     <div>
-                        <h3 className="text-xl font-black italic uppercase">Detalle de Compra</h3>
-                        <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">Nº {selectedPurchase.invoiceNumber}</p>
-                     </div>
+              <div className="p-6 bg-emerald-600 text-white flex justify-between items-center">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+                    <FileText className="w-6 h-6" />
                   </div>
-                  <button onClick={() => setSelectedPurchase(null)} className="p-2 hover:bg-white/10 rounded-lg transition-all">
-                     <X className="w-6 h-6" />
-                  </button>
-               </div>
-               
-               <div className="p-8 space-y-6">
-                  <div className="grid grid-cols-2 gap-8">
-                     <div className="space-y-4">
-                        <div>
-                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">PROVEEDOR</p>
-                           <p className="text-sm font-black text-slate-800 uppercase">{selectedPurchase.supplierName}</p>
-                        </div>
-                        <div>
-                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">FECHA DE REGISTRO</p>
-                           <p className="text-sm font-black text-slate-800">{selectedPurchase.timestamp.split('T')[0]}</p>
-                        </div>
-                     </div>
-                     <div className="space-y-4">
-                        <div>
-                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ALMACÉN</p>
-                           <p className="text-sm font-black text-slate-800 uppercase">{selectedPurchase.warehouseName}</p>
-                        </div>
-                        <div>
-                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ESTADO</p>
-                           <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-lg text-[10px] font-black">
-                              {selectedPurchase.status}
-                           </span>
-                        </div>
-                     </div>
+                  <div>
+                    <h3 className="text-xl font-black italic uppercase">Detalle de Compra</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">Nº {selectedPurchase.invoiceNumber}</p>
                   </div>
+                </div>
+                <button onClick={() => setSelectedPurchase(null)} className="p-2 hover:bg-white/10 rounded-lg transition-all">
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
 
-                  <div className="border-t border-slate-100 pt-6">
-                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">PRODUCTOS RECIBIDOS</p>
-                     <div className="space-y-3">
-                        {selectedPurchase.items.map((item, i) => (
-                           <div key={i} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100">
-                              <div className="flex items-center gap-3">
-                                 <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                                    <Pill className="w-4 h-4 text-blue-600" />
-                                 </div>
-                                 <div>
-                                    <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
-                                    <p className="text-[10px] text-slate-400 font-bold">Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} | Lote: {item.lotNumber}</p>
-                                 </div>
-                              </div>
-                              <p className="text-xs font-black text-blue-600">{currencySymbol} {item.subtotal}</p>
-                           </div>
-                        ))}
-                     </div>
+              <div className="p-6 sm:p-8 space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">PROVEEDOR</p>
+                      <p className="text-sm font-black text-slate-800 uppercase">{selectedPurchase.supplierName}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">FECHA DE REGISTRO</p>
+                      <p className="text-sm font-black text-slate-800">{selectedPurchase.timestamp.split('T')[0]}</p>
+                    </div>
                   </div>
-
-                  <div className="pt-6 border-t border-slate-100 flex justify-between items-center">
-                     <span className="text-xs font-black text-slate-400 uppercase tracking-widest">TOTAL DE COMPRE</span>
-                     <span className="text-2xl font-black text-blue-600 italic tracking-tighter">
-                        {currencySymbol} {selectedPurchase.total.toLocaleString()}
-                     </span>
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ALMACÉN DE DESTINO</p>
+                      <div>{renderWarehouseBadge(selectedPurchase.warehouseName)}</div>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ESTADO</p>
+                      <div>{renderStatusBadge(selectedPurchase.status)}</div>
+                    </div>
                   </div>
-               </div>
+                </div>
 
-               <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end">
-                  <button 
-                     onClick={() => setSelectedPurchase(null)}
-                     className="px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
+                <div className="border-t border-slate-100 pt-6">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">PRODUCTOS RECIBIDOS</p>
+                  <div className="space-y-3">
+                    {selectedPurchase.items.map((item, i) => (
+                      <div key={i} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                            <Pill className="w-4 h-4 text-blue-600" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
+                            <p className="text-[10px] text-slate-400 font-bold">
+                              Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} | Lote: {item.lotNumber}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-xs font-black text-blue-600">{currencySymbol} {item.subtotal}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-6 border-t border-slate-100 flex justify-between items-center">
+                  <span className="text-xs font-black text-slate-400 uppercase tracking-widest">TOTAL DE COMPRA</span>
+                  <span className="text-2xl font-black text-blue-600 italic tracking-tighter">
+                    {currencySymbol} {selectedPurchase.total.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-6 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end gap-2.5">
+                {selectedPurchase.status === 'Pendiente' && onUpdateStatus && (
+                  <button
+                    type="button"
+                    onClick={() => handleReceivePendingPurchase(selectedPurchase)}
+                    className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center gap-2"
                   >
-                     Cerrar Detalle
+                    <PackageCheck className="w-4 h-4" />
+                    Recibir en Almacén
                   </button>
-               </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedPurchase(null)}
+                  className="px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
+                >
+                  Cerrar Detalle
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
@@ -660,15 +1013,4 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   );
 };
 
-const StatBadge = ({ icon, label, value }: { icon: React.ReactNode, label: string, value: string | number }) => (
-  <div className="flex items-center gap-3 px-4 py-2 border border-slate-200 bg-white rounded-lg shadow-sm">
-    {icon}
-    <div>
-      <p className="text-[8px] font-black text-slate-400 uppercase tracking-[0.15em] leading-none mb-1">{label}</p>
-      <p className="text-[11px] font-black text-slate-700 leading-none">{value}</p>
-    </div>
-  </div>
-);
-
 export default PurchasesManager;
-
