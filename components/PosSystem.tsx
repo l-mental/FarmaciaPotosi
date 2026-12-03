@@ -401,7 +401,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRegisterSwitch('Caja 1')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
                       selectedRegister === 'Caja 1'
                         ? 'bg-emerald-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
@@ -414,7 +414,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRegisterSwitch('Caja 2')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
                       selectedRegister === 'Caja 2'
                         ? 'bg-blue-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
@@ -436,7 +436,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRegisterSwitch('Caja 3')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
                       selectedRegister === 'Caja 3'
                         ? 'bg-purple-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
@@ -449,7 +449,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRegisterSwitch('Caja 4')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
                       selectedRegister === 'Caja 4'
                         ? 'bg-amber-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
@@ -464,21 +464,23 @@ const PosSystem: React.FC<PosSystemProps> = ({
             </div>
 
             <div className="flex items-center justify-between w-full sm:w-auto gap-2 text-xs">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl min-w-0">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl min-w-0">
                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest hidden sm:inline">Cajero:</span>
                 <span className="font-bold text-slate-700 truncate">{currentUser?.name || 'Cajero'}</span>
               </div>
 
-              {/* Botón rápido para abrir carrito en celulares o pantallas táctiles */}
-              <button
-                type="button"
-                onClick={() => setIsCartMobileOpen(true)}
-                className="md:hidden flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-black shadow-sm active:scale-95 shrink-0"
-              >
-                <ShoppingBag className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="tabular-nums">{cart.length > 0 ? `${cart.reduce((s, it) => s + it.quantity, 0)} uds · ${currencySymbol}${total.toFixed(0)}` : 'Ver Venta'}</span>
-              </button>
+              {/* Botón rápido para abrir carrito en celulares cuando aún no aparece la barra inferior */}
+              {cart.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsCartMobileOpen(true)}
+                  className="md:hidden min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-black shadow-sm active:scale-95 shrink-0"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ver Venta</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -494,7 +496,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 md:p-6 pb-24 md:pb-6">
+        <div className={`flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 md:p-6 ${cart.length > 0 ? 'pb-36 md:pb-6' : 'pb-24 md:pb-6'}`}>
           {displayedMeds.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center text-center p-8 bg-white rounded-3xl border border-dashed border-slate-200">
               <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-3">
@@ -973,10 +975,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         </div>
                         <button 
                           onClick={() => removeFromCart(i)} 
-                          className="p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors ml-0.5"
+                          className="p-2 md:p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors ml-0.5"
                           title="Eliminar de la venta"
                         >
-                          <Trash2 className="w-3.5 h-3.5"/>
+                          <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5"/>
                         </button>
                       </div>
                     </div>
@@ -991,20 +993,20 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       <div className="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5">
                         <button 
                           onClick={() => updateCartQuantity(i, -1)}
-                          className="w-5 h-5 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
+                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
                           title="Restar cantidad"
                         >
-                          <Minus className="w-2.5 h-2.5" />
+                          <Minus className="w-3.5 h-3.5 md:w-2.5 md:h-2.5" />
                         </button>
-                        <span className="font-black text-slate-800 text-xs w-6 text-center font-mono">
+                        <span className="font-black text-slate-800 text-xs w-7 md:w-6 text-center font-mono">
                           {item.quantity}
                         </span>
                         <button 
                           onClick={() => updateCartQuantity(i, 1)}
-                          className="w-5 h-5 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
+                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
                           title="Sumar cantidad"
                         >
-                          <Plus className="w-2.5 h-2.5" />
+                          <Plus className="w-3.5 h-3.5 md:w-2.5 md:h-2.5" />
                         </button>
                       </div>
                     </div>
@@ -1056,7 +1058,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
           <button 
             onClick={() => setIsCheckoutModalOpen(true)}
             disabled={cart.length === 0}
-            className="w-full bg-slate-900 hover:bg-black text-white py-2.5 md:py-3 rounded-xl font-black flex items-center justify-center gap-2 transition-all disabled:opacity-20 text-xs md:text-sm shadow-md active:scale-[0.99] cursor-pointer"
+            className="w-full min-h-[46px] bg-slate-900 hover:bg-black text-white py-3 rounded-xl font-black flex items-center justify-center gap-2 transition-all disabled:opacity-20 text-xs md:text-sm shadow-md active:scale-[0.99] cursor-pointer"
           >
             <span>Cobrar / Finalizar Venta</span>
             <ChevronUp className="w-4 h-4 text-emerald-400 rotate-90"/>
@@ -1066,8 +1068,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* Checkout Modal - Dedicated space for payment and info */}
       {isCheckoutModalOpen && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-1.5 sm:p-2.5 md:p-3.5 animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] rounded-2xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[94dvh] md:h-[92vh] lg:max-h-[820px] animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[250] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-md p-0 sm:p-2.5 md:p-3.5 animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] rounded-t-3xl sm:rounded-2xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[94dvh] md:h-[92vh] lg:max-h-[820px] animate-in zoom-in-95 duration-200">
             {/* Modal Top Header - Compact */}
             <div className="px-4 py-2 sm:px-5 sm:py-2.5 bg-slate-900 text-white flex justify-between items-center shrink-0 border-b border-slate-800">
               <div className="flex items-center gap-2">
@@ -1190,17 +1192,17 @@ const PosSystem: React.FC<PosSystemProps> = ({
                                     removeFromCart(index);
                                   }
                                 }}
-                                className="w-4.5 h-4.5 flex items-center justify-center rounded hover:bg-white text-slate-600 hover:text-rose-600 transition-colors active:scale-95 cursor-pointer"
+                                className="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-white text-slate-600 hover:text-rose-600 transition-colors active:scale-95 cursor-pointer"
                                 title={item.quantity === 1 ? 'Eliminar ítem' : 'Restar 1'}
                               >
                                 {item.quantity === 1 ? (
-                                  <Trash2 className="w-2.5 h-2.5 text-rose-500" />
+                                  <Trash2 className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-rose-500" />
                                 ) : (
-                                  <Minus className="w-2.5 h-2.5 font-bold" />
+                                  <Minus className="w-3 h-3 sm:w-2.5 sm:h-2.5 font-bold" />
                                 )}
                               </button>
 
-                              <span className="w-5 text-center font-black text-[11px] text-slate-900 font-mono">
+                              <span className="w-6 sm:w-5 text-center font-black text-xs sm:text-[11px] text-slate-900 font-mono">
                                 {item.quantity}
                               </span>
 
@@ -1208,14 +1210,14 @@ const PosSystem: React.FC<PosSystemProps> = ({
                                 type="button"
                                 onClick={() => updateCartQuantity(index, 1)}
                                 disabled={item.quantity >= maxBatchQty}
-                                className={`w-4.5 h-4.5 flex items-center justify-center rounded transition-colors active:scale-95 cursor-pointer ${
+                                className={`w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded transition-colors active:scale-95 cursor-pointer ${
                                   item.quantity >= maxBatchQty
                                     ? 'text-slate-300 cursor-not-allowed'
                                     : 'hover:bg-white text-slate-700 hover:text-emerald-700'
                                 }`}
                                 title={item.quantity >= maxBatchQty ? 'Stock máximo alcanzado' : 'Sumar 1'}
                               >
-                                <Plus className="w-2.5 h-2.5 font-bold" />
+                                <Plus className="w-3 h-3 sm:w-2.5 sm:h-2.5 font-bold" />
                               </button>
                             </div>
 
@@ -1229,10 +1231,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
                               <button
                                 type="button"
                                 onClick={() => removeFromCart(index)}
-                                className="p-0.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                                className="p-1.5 sm:p-0.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                                 title="Quitar de la venta"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                               </button>
                             </div>
                           </div>
@@ -1254,7 +1256,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         <button
                           type="button"
                           onClick={() => setDocumentType('FACTURA')}
-                          className={`p-2 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          className={`min-h-[42px] p-2 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             documentType === 'FACTURA'
                               ? 'bg-slate-900 border-slate-900 text-white shadow-md'
                               : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
@@ -1267,7 +1269,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         <button
                           type="button"
                           onClick={() => setDocumentType('RECIBO')}
-                          className={`p-2 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          className={`min-h-[42px] p-2 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             documentType === 'RECIBO'
                               ? 'bg-slate-900 border-slate-900 text-white shadow-md'
                               : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
@@ -1452,11 +1454,11 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   </div>
 
                   {/* Acciones Finales: Siempre visibles en el viewport */}
-                  <div className="space-y-1.5 pt-1">
+                  <div className="space-y-1.5 pt-1 pb-2 sm:pb-0">
                     <button 
                       onClick={handleComplete}
                       disabled={cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)}
-                      className={`w-full py-2.5 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg transition-all flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer ${
+                      className={`w-full min-h-[46px] py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg transition-all flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer ${
                         cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)
                           ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                           : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/30'
@@ -1475,7 +1477,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsConfirmVoidPendingSaleOpen(true)}
-                      className="w-full py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-bold text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+                      className="w-full min-h-[40px] py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-bold text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
                       title="Paso final para anular esta posible venta"
                     >
                       <Ban className="w-3.5 h-3.5 text-rose-600" />
@@ -1498,7 +1500,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
         <button 
           type="button"
           onClick={() => setIsCartMobileOpen(true)}
-          className="md:hidden fixed bottom-[84px] inset-x-3 z-[85] bg-slate-900 hover:bg-black text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/30 flex items-center justify-between gap-3 animate-in slide-in-from-bottom-6 active:scale-[0.99]"
+          className="md:hidden fixed bottom-[calc(68px+env(safe-area-inset-bottom,0px))] inset-x-3 min-h-[48px] z-[85] bg-slate-900 hover:bg-black text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/30 flex items-center justify-between gap-3 animate-in slide-in-from-bottom-6 active:scale-[0.99]"
         >
           <div className="flex items-center gap-2.5">
             <div className="bg-emerald-500 text-white text-xs font-black w-6 h-6 rounded-lg flex items-center justify-center tabular-nums">
@@ -1515,8 +1517,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* Quick New Patient Modal */}
       {isNewPatientModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto animate-in zoom-in-95 duration-200">
             <div className="p-6 bg-emerald-600 text-white flex justify-between items-center">
               <h2 className="text-xl font-black">Rápido: Nuevo Paciente</h2>
               <button onClick={() => setIsNewPatientModalOpen(false)} className="p-2 hover:bg-white/10 rounded-full">
@@ -1568,9 +1570,9 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* Quick Custom Discount Modal */}
       {isCustomDiscountModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto animate-in zoom-in-95 duration-200">
+            <div className="p-5 sm:p-6 bg-slate-900 text-white flex justify-between items-center">
               <div>
                 <h2 className="text-lg font-black">Crear Descuento Personalizado</h2>
                 <p className="text-xs text-slate-400">Para aplicar en caja y ventas</p>
@@ -1606,7 +1608,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 setCustomDiscountName('');
                 setCustomDiscountPercent(10);
               }}
-              className="p-6 space-y-4"
+              className="p-5 sm:p-6 space-y-4"
             >
               <div className="flex flex-col gap-1">
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
@@ -1637,7 +1639,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
               </div>
               <button 
                 type="submit" 
-                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl shadow-lg shadow-emerald-600/30 text-xs uppercase tracking-wider transition-all"
+                className="w-full min-h-[46px] py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl shadow-lg shadow-emerald-600/30 text-xs uppercase tracking-wider transition-all"
               >
                 Guardar y Aplicar Descuento
               </button>
@@ -1648,9 +1650,9 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* Success Notification */}
       {showSuccess && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-            <div className="p-8 text-center">
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto animate-in zoom-in-95 duration-300">
+            <div className="p-5 sm:p-8 text-center">
               <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-5">
                 <CheckCircle2 className="w-9 h-9" />
               </div>
@@ -1760,8 +1762,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* MODAL PASO FINAL: CONFIRMAR ANULACIÓN DE VENTA PENDIENTE / EN CURSO */}
       {isConfirmVoidPendingSaleOpen && (
-        <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-rose-100 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[350] flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto border border-rose-100 animate-in zoom-in-95 duration-200">
             <div className="p-4 bg-rose-600 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-rose-700/80 rounded-xl">
@@ -1780,7 +1782,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4">
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl space-y-1">
                 <p className="text-xs font-black text-rose-900">
                   ¿Estás seguro de que deseas anular esta venta en curso?
@@ -1812,14 +1814,14 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsConfirmVoidPendingSaleOpen(false)}
-                  className="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-xl text-xs transition-all active:scale-95 text-center"
+                  className="min-h-[44px] py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-xl text-xs transition-all active:scale-95 text-center"
                 >
                   Continuar con la Venta
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmVoidPendingSale}
-                  className="py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs transition-all shadow-md shadow-rose-600/30 active:scale-95 flex items-center justify-center gap-1.5 text-center"
+                  className="min-h-[44px] py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs transition-all shadow-md shadow-rose-600/30 active:scale-95 flex items-center justify-center gap-1.5 text-center"
                 >
                   <Ban className="w-4 h-4" />
                   <span>Sí, Anular Venta</span>
@@ -1832,8 +1834,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
 
       {/* MODAL CONFIRMAR ANULACIÓN DE VENTA RECIÉN EMITIDA */}
       {isConfirmVoidCompletedSaleOpen && lastSale && (
-        <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-rose-100 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[350] flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto border border-rose-100 animate-in zoom-in-95 duration-200">
             <div className="p-4 bg-rose-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-rose-800 rounded-xl">
@@ -1903,7 +1905,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
 const PaymentMethodBtn = ({ active, onClick, label, icon }: any) => (
   <button 
     onClick={onClick}
-    className={`flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-xl border-2 transition-all cursor-pointer ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-md shadow-emerald-600/30 scale-[1.02]' : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600'}`}
+    className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border-2 transition-all cursor-pointer ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-md shadow-emerald-600/30 scale-[1.02]' : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600'}`}
   >
     {icon}
     <span className="text-[9px] font-black uppercase tracking-wider">{label}</span>

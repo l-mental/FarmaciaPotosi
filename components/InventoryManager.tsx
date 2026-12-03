@@ -1545,12 +1545,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     <div className="p-3 md:p-4 lg:p-6 bg-slate-50 min-h-full pb-28 md:pb-12 relative">
       {/* Toast message notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-[150] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-emerald-500/40 animate-in slide-in-from-top-4 duration-300">
-          <div className="p-1.5 bg-emerald-500 rounded-lg text-white">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 sm:max-w-md z-[150] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-emerald-500/40 animate-in slide-in-from-top-4 duration-300">
+          <div className="p-1.5 bg-emerald-500 rounded-lg text-white shrink-0">
             <Check className="w-4 h-4" />
           </div>
-          <p className="text-xs font-bold">{toastMessage}</p>
-          <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-white ml-2">
+          <p className="text-xs font-bold flex-1">{toastMessage}</p>
+          <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-white p-1 shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1558,7 +1558,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
       <div className="max-w-7xl mx-auto space-y-4">
         {/* Header */}
-        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
               <div className="p-2 md:p-2.5 bg-emerald-600 rounded-xl shadow-lg shadow-emerald-200">
@@ -1566,7 +1566,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl md:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
+                  <h1 className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
                     Control de Stock e Inventario
                   </h1>
                   <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/80 rounded-full text-[10px] font-black uppercase tracking-wider">
@@ -1580,93 +1580,101 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+          <div className="flex flex-col gap-2 w-full lg:w-auto">
             {canManageInventory && (
-              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                <button 
-                  onClick={() => setShowQuickBar(!showQuickBar)}
-                  className={`p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all text-xs shadow-sm border active:scale-95 ${
-                    showQuickBar 
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700' 
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                  title="Mostrar/Ocultar Barra de Carga Rápida"
-                >
-                  <Zap className={`w-3.5 h-3.5 ${showQuickBar ? 'text-emerald-600 fill-emerald-600' : 'text-amber-500'}`} />
-                  <span className="hidden sm:inline">Carga Express</span>
-                </button>
-
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  onChange={handleImportExcel} 
-                  accept=".xlsx, .xls, .csv" 
-                  className="hidden" 
-                />
-                <button 
-                  onClick={() => fileInputRef.current?.click()}
-                  className="bg-white border border-slate-200 text-slate-600 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 transition-all text-xs shadow-sm active:scale-95 cursor-pointer"
-                  title="Importar Excel (.xlsx, .xls, .csv) — compatible con listas simples de 2 columnas (2,000+ productos)"
-                >
-                  <Upload className="w-3.5 h-3.5 text-emerald-600"/> 
-                  <span className="hidden md:inline">Importar Excel</span>
-                </button>
-                
-                <button 
-                  onClick={downloadTemplate}
-                  className="bg-white border border-slate-200 text-slate-600 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 transition-all text-xs shadow-sm active:scale-95"
-                  title="Descargar Plantilla Excel"
-                >
-                  <Download className="w-3.5 h-3.5 text-blue-600"/> 
-                  <span className="hidden md:inline">Plantilla</span>
-                </button>
-
-                {onOpenTransferModal && (
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+                <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
                   <button 
-                    onClick={() => onOpenTransferModal()}
-                    className="bg-indigo-50 border border-indigo-300 text-indigo-900 hover:bg-indigo-100 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-xs shadow-sm active:scale-95"
-                    title="Pasar unidades o cajas entre sucursales"
+                    onClick={() => setShowQuickBar(!showQuickBar)}
+                    className={`min-h-[40px] px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all text-[11px] sm:text-xs shadow-sm border active:scale-95 ${
+                      showQuickBar 
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700' 
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                    title="Mostrar/Ocultar Barra de Carga Rápida"
                   >
-                    <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600" />
-                    <span className="hidden sm:inline">Traspaso Sucursal</span>
+                    <Zap className={`w-3.5 h-3.5 shrink-0 ${showQuickBar ? 'text-emerald-600 fill-emerald-600' : 'text-amber-500'}`} />
+                    <span className="truncate">Express</span>
                   </button>
-                )}
 
-                <button 
-                  onClick={() => printCriticalInventoryReport(medications, pharmacyInfo)}
-                  className="bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-xs shadow-sm active:scale-95"
-                  title="Imprimir lista oficial de productos vencidos y con bajo stock"
-                >
-                  <Printer className="w-3.5 h-3.5 text-amber-700" />
-                  <span className="hidden sm:inline">Imprimir Críticos</span>
-                </button>
+                  <input 
+                    type="file" 
+                    ref={fileInputRef} 
+                    onChange={handleImportExcel} 
+                    accept=".xlsx, .xls, .csv" 
+                    className="hidden" 
+                  />
+                  <button 
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[40px] bg-white border border-slate-200 text-slate-600 px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 hover:bg-slate-50 transition-all text-[11px] sm:text-xs shadow-sm active:scale-95 cursor-pointer"
+                    title="Importar Excel (.xlsx, .xls, .csv)"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-emerald-600 shrink-0"/> 
+                    <span className="truncate sm:hidden">Excel</span>
+                    <span className="hidden sm:inline">Importar Excel</span>
+                  </button>
+                  
+                  <button 
+                    onClick={downloadTemplate}
+                    className="min-h-[40px] bg-white border border-slate-200 text-slate-600 px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 hover:bg-slate-50 transition-all text-[11px] sm:text-xs shadow-sm active:scale-95"
+                    title="Descargar Plantilla Excel"
+                  >
+                    <Download className="w-3.5 h-3.5 text-blue-600 shrink-0"/> 
+                    <span className="truncate">Plantilla</span>
+                  </button>
 
-                <button 
-                  onClick={() => setIsVademecumModalOpen(true)}
-                  className="bg-purple-600 hover:bg-purple-700 text-white p-2.5 md:px-3.5 md:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-xs shadow-md shadow-purple-600/25 active:scale-95 cursor-pointer"
-                  title="Cargar catálogo completo de más de 300 medicamentos oficiales"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-purple-200" />
-                  <span className="hidden sm:inline">Cargar Vademécum (+300 Meds)</span>
-                  <span className="sm:hidden">+300 Meds</span>
-                </button>
+                  {onOpenTransferModal && (
+                    <button 
+                      onClick={() => onOpenTransferModal()}
+                      className="min-h-[40px] bg-indigo-50 border border-indigo-300 text-indigo-900 hover:bg-indigo-100 px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-[11px] sm:text-xs shadow-sm active:scale-95"
+                      title="Pasar unidades o cajas entre sucursales"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span className="truncate sm:hidden">Traspaso</span>
+                      <span className="hidden sm:inline">Traspaso Sucursal</span>
+                    </button>
+                  )}
 
-                <button 
-                  onClick={() => openAddModal(false)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 md:px-4 md:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-emerald-600/20 text-xs whitespace-nowrap active:scale-95"
-                >
-                  <Package className="w-4 h-4" /> 
-                  <span>+ Por Caja</span>
-                </button>
+                  <button 
+                    onClick={() => printCriticalInventoryReport(medications, pharmacyInfo)}
+                    className="min-h-[40px] bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-[11px] sm:text-xs shadow-sm active:scale-95"
+                    title="Imprimir lista oficial de productos vencidos y con bajo stock"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span className="truncate sm:hidden">Críticos</span>
+                    <span className="hidden sm:inline">Imprimir Críticos</span>
+                  </button>
 
-                <button 
-                  onClick={() => openAddModal(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white p-2.5 md:px-4 md:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 text-xs whitespace-nowrap active:scale-95"
-                  title="Registrar productos comprados por unidad suelta (Ej: 8 jarabes, frascos, cremas sin caja)"
-                >
-                  <Pill className="w-4 h-4" /> 
-                  <span>+ Por Unidad (Ej: Jarabes)</span>
-                </button>
+                  <button 
+                    onClick={() => setIsVademecumModalOpen(true)}
+                    className="min-h-[40px] bg-purple-600 hover:bg-purple-700 text-white px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all text-[11px] sm:text-xs shadow-md shadow-purple-600/25 active:scale-95 cursor-pointer"
+                    title="Cargar catálogo completo de más de 300 medicamentos oficiales"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-purple-200 shrink-0" />
+                    <span className="hidden sm:inline">Cargar Vademécum (+300 Meds)</span>
+                    <span className="sm:hidden truncate">+300 Meds</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                  <button 
+                    onClick={() => openAddModal(false)}
+                    className="min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2.5 md:px-4 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-emerald-600/20 text-xs whitespace-nowrap active:scale-95"
+                  >
+                    <Package className="w-4 h-4 shrink-0" /> 
+                    <span>+ Por Caja</span>
+                  </button>
+
+                  <button 
+                    onClick={() => openAddModal(true)}
+                    className="min-h-[42px] bg-blue-600 hover:bg-blue-700 text-white px-3 py-2.5 md:px-4 rounded-xl font-black flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 text-xs whitespace-nowrap active:scale-95"
+                    title="Registrar productos comprados por unidad suelta (Ej: 8 jarabes, frascos, cremas sin caja)"
+                  >
+                    <Pill className="w-4 h-4 shrink-0" /> 
+                    <span className="sm:hidden">+ Por Unidad</span>
+                    <span className="hidden sm:inline">+ Por Unidad (Ej: Jarabes)</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1759,9 +1767,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
             </div>
 
             <form onSubmit={handleQuickBarSubmit} className="space-y-2.5">
-              <div className="grid grid-cols-2 md:grid-cols-12 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-12 gap-2 items-end">
                 {/* 1. Medication Name / Search Autocomplete */}
-                <div className="relative col-span-2 md:col-span-3">
+                <div className="relative col-span-2 sm:col-span-4 md:col-span-3">
+                  <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block mb-1 md:hidden">
+                    Medicamento
+                  </label>
                   <input
                     type="text"
                     placeholder={quickIsUnitOnly ? "Ej: Ambroxol Jarabe (Compré por unidad)..." : "Nombre o seleccionar medicamento..."}
@@ -1783,7 +1794,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     <button
                       type="button"
                       onClick={() => setQuickName('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      className="absolute right-2.5 bottom-2.5 md:top-1/2 md:bottom-auto md:-translate-y-1/2 text-slate-400 hover:text-slate-600"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1800,13 +1811,13 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                           key={idx}
                           type="button"
                           onClick={() => applyPresetToQuickBar(preset)}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-emerald-50 rounded-lg flex items-center justify-between text-xs transition-colors"
+                          className="w-full text-left px-2.5 py-2 hover:bg-emerald-50 rounded-lg flex items-center justify-between text-xs transition-colors"
                         >
-                          <div>
-                            <span className="font-bold text-slate-800">{preset.name}</span>
-                            <span className="text-[10px] text-slate-400 ml-1.5 font-medium">{preset.genericName}</span>
+                          <div className="min-w-0 pr-2">
+                            <span className="font-bold text-slate-800 block truncate">{preset.name}</span>
+                            <span className="text-[10px] text-slate-400 font-medium block truncate">{preset.genericName}</span>
                           </div>
-                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded shrink-0">
                             {currencySymbol} {preset.priceBox} {preset.isUnitOnly ? '/ ud' : '/ caja'}
                           </span>
                         </button>
@@ -1816,45 +1827,43 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* 2. Cost price (per box or per unit) */}
-                <div className="col-span-1 md:col-span-2">
-                  <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">
-                      {quickIsUnitOnly ? 'Costo Ud:' : 'Costo Caja:'}
-                    </span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      placeholder="Costo"
-                      value={quickCostPriceBox}
-                      onChange={(e) => {
-                        const cost = e.target.value === '' ? '' : parseFloat(e.target.value);
-                        setQuickCostPriceBox(cost);
-                        if (typeof cost === 'number') {
-                          const pctBox = typeof quickProfitPercent === 'number' ? quickProfitPercent : 50;
-                          const newPriceBox = parseFloat((cost * (1 + pctBox / 100)).toFixed(2));
-                          setQuickPriceBox(newPriceBox);
-                          const u = quickIsUnitOnly ? 1 : (quickUnitsPerBox || 20);
-                          const costUd = cost / u;
-                          const pctUd = typeof quickProfitUnitPercent === 'number' ? quickProfitUnitPercent : pctBox;
-                          setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
-                        }
-                      }}
-                      className="w-full pl-16 pr-2 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
-                      title={quickIsUnitOnly ? "Precio de costo por unidad" : "Precio de compra o costo al proveedor por caja"}
-                    />
-                  </div>
+                <div className="col-span-1 sm:col-span-1 md:col-span-2">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
+                    {quickIsUnitOnly ? 'Costo Ud' : 'Costo Caja'} ({currencySymbol})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="0.00"
+                    value={quickCostPriceBox}
+                    onChange={(e) => {
+                      const cost = e.target.value === '' ? '' : parseFloat(e.target.value);
+                      setQuickCostPriceBox(cost);
+                      if (typeof cost === 'number') {
+                        const pctBox = typeof quickProfitPercent === 'number' ? quickProfitPercent : 50;
+                        const newPriceBox = parseFloat((cost * (1 + pctBox / 100)).toFixed(2));
+                        setQuickPriceBox(newPriceBox);
+                        const u = quickIsUnitOnly ? 1 : (quickUnitsPerBox || 20);
+                        const costUd = cost / u;
+                        const pctUd = typeof quickProfitUnitPercent === 'number' ? quickProfitUnitPercent : pctBox;
+                        setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
+                    title={quickIsUnitOnly ? "Precio de costo por unidad" : "Precio de compra o costo al proveedor por caja"}
+                  />
                 </div>
 
                 {/* 3. Desired Profit Percentage (%) */}
-                <div className="col-span-1 md:col-span-2">
+                <div className="col-span-1 sm:col-span-1 md:col-span-2">
+                  <label className="text-[10px] font-black text-emerald-700 uppercase tracking-wider block mb-1">
+                    {quickIsUnitOnly ? '% Gan. Ud' : '% Gan. Caja'}
+                  </label>
                   <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-emerald-600">
-                      {quickIsUnitOnly ? '% Gan. Ud:' : '% Gan. Caja:'}
-                    </span>
                     <input
                       type="number"
                       step="1"
-                      placeholder="Ganancia"
+                      placeholder="50"
                       value={quickProfitPercent}
                       onChange={(e) => {
                         const pct = e.target.value === '' ? '' : parseFloat(e.target.value);
@@ -1870,69 +1879,65 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                           }
                         }
                       }}
-                      className="w-full pl-16 pr-5 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-emerald-800 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
+                      className="w-full pl-3 pr-6 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-emerald-800 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
                       title="Porcentaje de ganancia deseado (%)"
                     />
-                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-emerald-600">%</span>
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-emerald-600">%</span>
                   </div>
                 </div>
 
                 {/* 4. Sale price (per box or per unit) */}
-                <div className="col-span-1 md:col-span-2">
-                  <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-500">
-                      {quickIsUnitOnly ? 'Precio Ud:' : 'Precio Caja:'}
-                    </span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      placeholder="P. Venta"
-                      value={quickPriceBox}
-                      onChange={(e) => {
-                        const p = e.target.value === '' ? '' : parseFloat(e.target.value);
-                        setQuickPriceBox(p);
-                        if (typeof p === 'number' && typeof quickCostPriceBox === 'number' && quickCostPriceBox > 0) {
-                          const newPct = parseFloat((((p - quickCostPriceBox) / quickCostPriceBox) * 100).toFixed(1));
-                          setQuickProfitPercent(newPct);
-                          if (!quickIsUnitOnly) {
-                            const u = quickUnitsPerBox || 20;
-                            const newPu = parseFloat((p / u).toFixed(2));
-                            setQuickPriceUnit(newPu);
-                            setQuickProfitUnitPercent(newPct);
-                          }
+                <div className="col-span-1 sm:col-span-1 md:col-span-2">
+                  <label className="text-[10px] font-black text-emerald-800 uppercase tracking-wider block mb-1">
+                    {quickIsUnitOnly ? 'Precio Ud' : 'Precio Caja'} ({currencySymbol})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="P. Venta"
+                    value={quickPriceBox}
+                    onChange={(e) => {
+                      const p = e.target.value === '' ? '' : parseFloat(e.target.value);
+                      setQuickPriceBox(p);
+                      if (typeof p === 'number' && typeof quickCostPriceBox === 'number' && quickCostPriceBox > 0) {
+                        const newPct = parseFloat((((p - quickCostPriceBox) / quickCostPriceBox) * 100).toFixed(1));
+                        setQuickProfitPercent(newPct);
+                        if (!quickIsUnitOnly) {
+                          const u = quickUnitsPerBox || 20;
+                          const newPu = parseFloat((p / u).toFixed(2));
+                          setQuickPriceUnit(newPu);
+                          setQuickProfitUnitPercent(newPct);
                         }
-                      }}
-                      className="w-full pl-16 pr-2 py-2 bg-emerald-50/70 border border-emerald-400 rounded-xl text-xs font-black text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
-                      title={quickIsUnitOnly ? "Precio de venta por unidad en específico" : "Precio de venta por caja"}
-                    />
-                  </div>
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-emerald-50/70 border border-emerald-400 rounded-xl text-xs font-black text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
+                    title={quickIsUnitOnly ? "Precio de venta por unidad en específico" : "Precio de venta por caja"}
+                  />
                 </div>
 
                 {/* 5. Number of boxes OR units */}
-                <div className="col-span-1 md:col-span-1">
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min="1"
-                      placeholder={quickIsUnitOnly ? "Unidades" : "Cajas"}
-                      value={quickBoxes}
-                      onChange={(e) => setQuickBoxes(e.target.value === '' ? '' : parseInt(e.target.value))}
-                      className={`w-full px-2 py-2 bg-white border rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 shadow-sm text-center ${
-                        quickIsUnitOnly ? 'border-blue-400 focus:ring-blue-500' : 'border-slate-300 focus:ring-emerald-500'
-                      }`}
-                      title={quickIsUnitOnly ? "Cantidad de unidades individuales que ingresan (ej: 20 unidades)" : "Cantidad de cajas que ingresan"}
-                    />
-                    <span className="block text-[8px] font-black uppercase text-center text-slate-400 mt-0.5">
-                      {quickIsUnitOnly ? 'Unidades' : 'Cajas'}
-                    </span>
-                  </div>
+                <div className="col-span-1 sm:col-span-1 md:col-span-1">
+                  <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block mb-1">
+                    {quickIsUnitOnly ? 'Unidades' : 'Cajas'}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder={quickIsUnitOnly ? "Unidades" : "Cajas"}
+                    value={quickBoxes}
+                    onChange={(e) => setQuickBoxes(e.target.value === '' ? '' : parseInt(e.target.value))}
+                    className={`w-full px-2 py-2 bg-white border rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 shadow-sm text-center ${
+                      quickIsUnitOnly ? 'border-blue-400 focus:ring-blue-500' : 'border-slate-300 focus:ring-emerald-500'
+                    }`}
+                    title={quickIsUnitOnly ? "Cantidad de unidades individuales que ingresan (ej: 20 unidades)" : "Cantidad de cajas que ingresan"}
+                  />
                 </div>
 
                 {/* 6. Submit Button */}
-                <div className="col-span-2 md:col-span-2">
+                <div className="col-span-2 sm:col-span-4 md:col-span-2">
                   <button
                     type="submit"
-                    className="w-full h-[38px] md:h-[34px] py-2 px-3 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    className="w-full min-h-[42px] md:min-h-0 md:h-[34px] py-2 px-3 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
                   >
                     <Plus className="w-3.5 h-3.5 text-emerald-400" />
                     <span>{matchedExistingMedInQuickBar ? 'Sumar Stock' : 'Ingresar'}</span>
@@ -1941,7 +1946,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </div>
 
               {/* Bottom Quick Row: Shortcut tags, Uds/Caja or Lot & Expiry buttons */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-1 text-[11px]">
                 {/* Popular pills shortcuts */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                   <span className="text-[10px] font-bold text-slate-500 whitespace-nowrap">Comunes:</span>
@@ -1953,7 +1958,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                         const found = COMMON_MEDICATIONS_PRESETS.find(p => p.name === medName);
                         if (found) applyPresetToQuickBar(found);
                       }}
-                      className="px-2 py-0.5 bg-white border border-emerald-200/80 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 rounded-lg text-[10px] font-bold whitespace-nowrap transition-colors"
+                      className="px-2 py-1 bg-white border border-emerald-200/80 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 rounded-lg text-[10px] font-bold whitespace-nowrap transition-colors"
                     >
                       {medName}
                     </button>
@@ -1961,10 +1966,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 </div>
 
                 {/* Quick Lot & Expiry Shortcuts + Unit Price & Unit Profit % when in Box Mode */}
-                <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+                <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-1.5 md:ml-auto w-full md:w-auto">
                   {!quickIsUnitOnly && (
                     <>
-                      <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
+                      <div className="flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-slate-500">Uds/Caja:</span>
                         <input
                           type="number"
@@ -1979,28 +1984,30 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
                             }
                           }}
-                          className="w-10 text-[10px] font-black text-emerald-700 outline-none text-center"
+                          className="w-12 sm:w-10 text-[11px] font-black text-emerald-700 outline-none text-center"
                         />
                       </div>
-                      <div className="flex items-center gap-1 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-0.5">
+                      <div className="flex items-center justify-between gap-1 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-emerald-700">% Gan. Ud:</span>
-                        <input
-                          type="number"
-                          step="1"
-                          value={quickProfitUnitPercent}
-                          onChange={(e) => {
-                            const pctUd = e.target.value === '' ? '' : parseFloat(e.target.value);
-                            setQuickProfitUnitPercent(pctUd);
-                            if (typeof pctUd === 'number' && typeof quickCostPriceBox === 'number') {
-                              const costUd = quickCostPriceBox / (quickUnitsPerBox || 20);
-                              setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
-                            }
-                          }}
-                          className="w-11 text-[10px] font-black text-emerald-900 bg-transparent outline-none text-center"
-                        />
-                        <span className="text-[10px] font-black text-emerald-700">%</span>
+                        <div className="flex items-center gap-0.5">
+                          <input
+                            type="number"
+                            step="1"
+                            value={quickProfitUnitPercent}
+                            onChange={(e) => {
+                              const pctUd = e.target.value === '' ? '' : parseFloat(e.target.value);
+                              setQuickProfitUnitPercent(pctUd);
+                              if (typeof pctUd === 'number' && typeof quickCostPriceBox === 'number') {
+                                const costUd = quickCostPriceBox / (quickUnitsPerBox || 20);
+                                setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
+                              }
+                            }}
+                            className="w-10 sm:w-11 text-[11px] font-black text-emerald-900 bg-transparent outline-none text-center"
+                          />
+                          <span className="text-[10px] font-black text-emerald-700">%</span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 bg-blue-50 border border-blue-300 rounded-lg px-2 py-0.5">
+                      <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-blue-50 border border-blue-300 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-blue-800">Precio Unidad ({currencySymbol}):</span>
                         <input
                           type="number"
@@ -2016,70 +2023,72 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               }
                             }
                           }}
-                          className="w-12 text-[10px] font-black text-blue-900 bg-transparent outline-none text-center"
+                          className="w-16 sm:w-12 text-[11px] font-black text-blue-900 bg-transparent outline-none text-center"
                         />
                       </div>
                     </>
                   )}
-                  <div className="flex items-center gap-1 bg-orange-50 border border-orange-300 rounded-lg px-2 py-0.5" title="Cuando el stock llegue o baje de este número, sonará la alarma de Bajo Stock">
+                  <div className="flex items-center justify-between gap-1 bg-orange-50 border border-orange-300 rounded-lg px-2 py-1" title="Cuando el stock llegue o baje de este número, sonará la alarma de Bajo Stock">
                     <span className="text-[10px] font-black text-orange-800">
-                      ⚠️ Stock Mín ({quickIsUnitOnly ? 'Uds' : 'Cajas'}):
+                      ⚠️ Mín ({quickIsUnitOnly ? 'Uds' : 'Caj'}):
                     </span>
                     <input
                       type="number"
                       min="0"
                       value={quickMinStock}
                       onChange={(e) => setQuickMinStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-11 text-[10px] font-black text-orange-900 bg-transparent outline-none text-center"
+                      className="w-11 text-[11px] font-black text-orange-900 bg-transparent outline-none text-center"
                     />
                   </div>
-                  <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-0.5" title="Stock máximo sugerido">
+                  <div className="flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1" title="Stock máximo sugerido">
                     <span className="text-[10px] font-bold text-slate-500">
-                      Máx ({quickIsUnitOnly ? 'Uds' : 'Cajas'}):
+                      Máx ({quickIsUnitOnly ? 'Uds' : 'Caj'}):
                     </span>
                     <input
                       type="number"
                       min="0"
                       value={quickMaxStock}
                       onChange={(e) => setQuickMaxStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-11 text-[10px] font-black text-slate-700 bg-transparent outline-none text-center"
+                      className="w-11 text-[11px] font-black text-slate-700 bg-transparent outline-none text-center"
                     />
                   </div>
-                  <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
+                  <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1">
                     <span className="text-[10px] font-bold text-slate-500">Lote:</span>
                     <input
                       type="text"
                       value={quickLot}
                       onChange={(e) => setQuickLot(e.target.value)}
-                      className="w-20 text-[10px] font-mono font-bold text-slate-700 outline-none"
+                      className="w-28 sm:w-20 text-[11px] font-mono font-bold text-slate-700 outline-none text-right sm:text-left"
                     />
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500">Vence:</span>
-                  <button
-                    type="button"
-                    onClick={() => setQuickExpiry(getDatePlusYears(1))}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                      quickExpiry === getDatePlusYears(1) ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    +1 Año
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickExpiry(getDatePlusYears(2))}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                      quickExpiry === getDatePlusYears(2) ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    +2 Años
-                  </button>
-                  <input
-                    type="date"
-                    value={quickExpiry}
-                    onChange={(e) => setQuickExpiry(e.target.value)}
-                    className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700 outline-none"
-                    title="Fecha exacta de vencimiento"
-                  />
+                  <div className="col-span-2 sm:col-span-1 flex items-center flex-wrap gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500">Vence:</span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickExpiry(getDatePlusYears(1))}
+                      className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                        quickExpiry === getDatePlusYears(1) ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      +1 Año
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickExpiry(getDatePlusYears(2))}
+                      className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                        quickExpiry === getDatePlusYears(2) ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      +2 Años
+                    </button>
+                    <input
+                      type="date"
+                      value={quickExpiry}
+                      onChange={(e) => setQuickExpiry(e.target.value)}
+                      className="flex-1 sm:flex-none px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 outline-none"
+                      title="Fecha exacta de vencimiento"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -2158,73 +2167,77 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
             )}
           </div>
 
-          {/* Quick Alert Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              onClick={() => setFilterType('ALL')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                filterType === 'ALL'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <span>Todos</span>
-              <span className="text-[10px] px-1.5 py-0.2 bg-white/20 rounded font-black">{medications.length}</span>
-            </button>
+          {/* Quick Alert Filter Chips + Sort */}
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                onClick={() => setFilterType('ALL')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  filterType === 'ALL'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <span>Todos</span>
+                <span className="text-[10px] px-1.5 py-0.2 bg-white/20 rounded font-black">{medications.length}</span>
+              </button>
 
-            <button
-              onClick={() => setFilterType('EXPIRED')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                filterType === 'EXPIRED'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100'
-              }`}
-            >
-              <AlertOctagon className="w-3.5 h-3.5" />
-              <span>Vencidos</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'EXPIRED' ? 'bg-white text-rose-600' : 'bg-rose-200 text-rose-800'}`}>
-                {expiredCount}
-              </span>
-            </button>
+              <button
+                onClick={() => setFilterType('EXPIRED')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  filterType === 'EXPIRED'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100'
+                }`}
+              >
+                <AlertOctagon className="w-3.5 h-3.5" />
+                <span>Vencidos</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'EXPIRED' ? 'bg-white text-rose-600' : 'bg-rose-200 text-rose-800'}`}>
+                  {expiredCount}
+                </span>
+              </button>
 
-            <button
-              onClick={() => setFilterType('SHORT')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                filterType === 'SHORT'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Venc. Corto</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'SHORT' ? 'bg-white text-amber-800' : 'bg-amber-200 text-amber-900'}`}>
-                {shortCount}
-              </span>
-            </button>
+              <button
+                onClick={() => setFilterType('SHORT')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  filterType === 'SHORT'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Venc. Corto</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'SHORT' ? 'bg-white text-amber-800' : 'bg-amber-200 text-amber-900'}`}>
+                  {shortCount}
+                </span>
+              </button>
 
-            <button
-              onClick={() => setFilterType('MIN_STOCK')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                filterType === 'MIN_STOCK'
-                  ? 'bg-orange-500 text-white shadow-sm'
-                  : 'bg-orange-50 border border-orange-200 text-orange-800 hover:bg-orange-100'
-              }`}
-            >
-              <ArrowDownRight className="w-3.5 h-3.5" />
-              <span>Bajo Stock</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'MIN_STOCK' ? 'bg-white text-orange-800' : 'bg-orange-200 text-orange-900'}`}>
-                {minStockCount}
-              </span>
-            </button>
+              <button
+                onClick={() => setFilterType('MIN_STOCK')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  filterType === 'MIN_STOCK'
+                    ? 'bg-orange-500 text-white shadow-sm'
+                    : 'bg-orange-50 border border-orange-200 text-orange-800 hover:bg-orange-100'
+                }`}
+              >
+                <ArrowDownRight className="w-3.5 h-3.5" />
+                <span>Bajo Stock</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${filterType === 'MIN_STOCK' ? 'bg-white text-orange-800' : 'bg-orange-200 text-orange-900'}`}>
+                  {minStockCount}
+                </span>
+              </button>
+            </div>
 
-            <div className="ml-auto flex items-center gap-1.5 bg-emerald-50 border border-emerald-300 rounded-xl px-2.5 py-1 text-xs shadow-sm">
-              <ArrowUpDown className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-              <label htmlFor="inventory-sort-select" className="text-[10px] font-black text-emerald-900 uppercase">Orden:</label>
+            <div className="md:ml-auto flex items-center justify-between gap-1.5 bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2 md:py-1 text-xs shadow-sm shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <ArrowUpDown className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <label htmlFor="inventory-sort-select" className="text-[10px] font-black text-emerald-900 uppercase">Orden:</label>
+              </div>
               <select
                 id="inventory-sort-select"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value as any)}
-                className="bg-transparent text-emerald-950 font-bold text-xs outline-none cursor-pointer pr-1"
+                className="bg-transparent text-emerald-950 font-bold text-xs outline-none cursor-pointer pr-1 flex-1 md:flex-none text-right md:text-left"
                 title="Criterio de ordenación (Siempre Alfabético A-Z por defecto)"
               >
                 <option value="A-Z">🔤 Alfabético (A - Z) [Predeterminado]</option>
@@ -2261,7 +2274,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between w-full sm:w-auto gap-3">
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-400 font-medium">Por página:</span>
                 <select
@@ -2270,7 +2283,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     setPageSize(Number(e.target.value));
                     setCurrentPage(1);
                   }}
-                  className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                  className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-700 outline-none cursor-pointer"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -2284,7 +2297,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 <button
                   onClick={() => setCurrentPage(1)}
                   disabled={currentPage === 1}
-                  className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Primera Página"
                 >
                   <ChevronsLeft className="w-4 h-4" />
@@ -2292,7 +2305,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 <button
                   onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                   disabled={currentPage === 1}
-                  className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Página Anterior"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -2305,7 +2318,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 <button
                   onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                   disabled={currentPage >= totalPages}
-                  className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Página Siguiente"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -2313,7 +2326,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                 <button
                   onClick={() => setCurrentPage(totalPages)}
                   disabled={currentPage >= totalPages}
-                  className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Última Página"
                 >
                   <ChevronsRight className="w-4 h-4" />
@@ -2499,11 +2512,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
                   {/* Right: Actions */}
                   {canManageInventory && (
-                    <div className="flex items-center gap-1.5 border-t md:border-t-0 md:border-l md:border-slate-100 pt-2 md:pt-0 md:pl-3 justify-end shrink-0">
+                    <div className="flex items-center gap-2 md:gap-1.5 border-t md:border-t-0 md:border-l md:border-slate-100 pt-2.5 md:pt-0 md:pl-3 justify-end shrink-0">
                       {/* Quick Restock button: super convenient! */}
                       <button
                         onClick={() => openRestockModal(med)}
-                        className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
+                        className="flex-1 md:flex-none min-h-[40px] md:min-h-0 px-3 py-2 md:px-2.5 md:py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all active:scale-95"
                         title="Entrada rápida de stock para este producto"
                       >
                         <Plus className="w-3.5 h-3.5 text-emerald-600" />
@@ -2512,10 +2525,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
                       <button 
                         onClick={() => openEditModal(med)}
-                        className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all border border-slate-200"
+                        className="w-10 h-10 md:w-auto md:h-auto md:p-1.5 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all border border-slate-200"
                         title="Editar Medicamento y Lotes"
                       >
-                        <Edit2 className="w-3.5 h-3.5"/>
+                        <Edit2 className="w-4 h-4 md:w-3.5 md:h-3.5"/>
                       </button>
 
                       <button 
@@ -2525,10 +2538,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                             showToast(`Producto ${med.name} eliminado.`);
                           }
                         }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all border border-slate-200"
+                        className="w-10 h-10 md:w-auto md:h-auto md:p-1.5 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all border border-slate-200"
                         title="Eliminar Medicamento"
                       >
-                        <Trash2 className="w-3.5 h-3.5"/>
+                        <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5"/>
                       </button>
                     </div>
                   )}
@@ -2549,7 +2562,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               <button
                 onClick={() => setCurrentPage(1)}
                 disabled={currentPage === 1}
-                className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Primera Página"
               >
                 <ChevronsLeft className="w-4 h-4" />
@@ -2557,7 +2570,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               <button
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                 disabled={currentPage === 1}
-                className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Página Anterior"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -2570,7 +2583,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               <button
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                 disabled={currentPage >= totalPages}
-                className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Página Siguiente"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -2578,7 +2591,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               <button
                 onClick={() => setCurrentPage(totalPages)}
                 disabled={currentPage >= totalPages}
-                className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Última Página"
               >
                 <ChevronsRight className="w-4 h-4" />
@@ -2590,24 +2603,24 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         {/* MODAL DE ENTRADA RÁPIDA / AGREGAR MEDICAMENTO ULTRA SENCILLO */}
         {isModalOpen && (
           <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200">
-            <div className="bg-white w-full max-w-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[85vh] animate-in slide-in-from-bottom-8 duration-300">
+            <div className="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[85vh] animate-in slide-in-from-bottom-8 duration-300">
               {/* Modal Header with mode switcher */}
-              <div className="p-4 sm:p-5 bg-slate-900 text-white flex justify-between items-center shrink-0">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-emerald-500 rounded-xl">
+              <div className="p-3.5 sm:p-5 bg-slate-900 text-white flex flex-wrap justify-between items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 bg-emerald-500 rounded-xl shrink-0">
                     <Pill className="w-5 h-5 text-white" />
                   </div>
-                  <div>
-                    <h2 className="text-base sm:text-lg font-black">
-                      {editingMed ? 'Editar Medicamento' : 'Poner Medicamento en Inventario'}
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-lg font-black leading-tight truncate">
+                      {editingMed ? 'Editar Medicamento' : 'Poner en Inventario'}
                     </h2>
-                    <p className="text-emerald-400 text-[10px] font-bold">
-                      {modalMode === 'QUICK' ? 'Modo Rápido Express: Registro en pocos segundos' : 'Modo Técnico Detallado'}
+                    <p className="text-emerald-400 text-[10px] font-bold truncate">
+                      {modalMode === 'QUICK' ? 'Modo Rápido Express' : 'Modo Técnico Detallado'}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 ml-auto shrink-0">
                   <div className="flex bg-slate-800 p-1 rounded-xl">
                     <button
                       type="button"
@@ -2800,7 +2813,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                       stockUnits: unitsQty
                                     });
                                   }}
-                                  className="w-full px-3 py-2 bg-blue-50/30 border border-blue-300 rounded-xl text-sm font-black text-slate-900 outline-none focus:ring-2 focus:ring-blue-500"
+                                  className="w-full pl-3 pr-12 py-2 bg-blue-50/30 border border-blue-300 rounded-xl text-sm font-black text-slate-900 outline-none focus:ring-2 focus:ring-blue-500"
                                   placeholder="Ej: 8"
                                 />
                                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-black text-blue-700">
@@ -2826,7 +2839,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                       minStock: minVal
                                     });
                                   }}
-                                  className="w-full px-3 py-2 bg-orange-50/60 border-2 border-orange-300 rounded-xl text-sm font-black text-orange-950 outline-none focus:ring-2 focus:ring-orange-500"
+                                  className="w-full pl-3 pr-16 py-2 bg-orange-50/60 border-2 border-orange-300 rounded-xl text-sm font-black text-orange-950 outline-none focus:ring-2 focus:ring-orange-500"
                                   placeholder="0"
                                 />
                                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-orange-700">
@@ -2851,7 +2864,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                       maxStock: maxVal
                                     });
                                   }}
-                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500"
+                                  className="w-full pl-3 pr-16 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500"
                                   placeholder="50"
                                 />
                                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">
@@ -3771,26 +3784,26 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
         {/* MODAL DE REABASTECIMIENTO RÁPIDO PARA PRODUCTO EXISTENTE */}
         {restockMed && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-100 animate-in zoom-in-95 duration-200">
-              <div className="p-4 bg-emerald-600 text-white flex justify-between items-center">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 bg-white/20 rounded-lg">
+          <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200">
+            <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200">
+              <div className="p-4 bg-emerald-600 text-white flex justify-between items-center shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-1.5 bg-white/20 rounded-lg shrink-0">
                     <Plus className="w-4 h-4 text-white" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-sm font-black">Entrada Rápida de Stock</h3>
                     <p className="text-[10px] text-emerald-100 font-bold truncate max-w-[240px]">
                       {restockMed.name}
                     </p>
                   </div>
                 </div>
-                <button onClick={() => setRestockMed(null)} className="text-white/80 hover:text-white">
-                  <X className="w-4 h-4" />
+                <button onClick={() => setRestockMed(null)} className="text-white/80 hover:text-white p-1">
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-5 space-y-4">
+              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
                 {(() => {
                   const s1 = getMedBranchStock(restockMed, 1);
                   const s2 = getMedBranchStock(restockMed, 2);
@@ -3972,8 +3985,8 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
         {/* VADEMÉCUM FARMACÉUTICO MODAL (+300 MEDICAMENTOS) */}
         {isVademecumModalOpen && (
-          <div className="fixed inset-0 z-[160] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white w-full max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200">
               {/* Modal Header */}
               <div className="p-4 sm:p-5 bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-3">
@@ -4118,17 +4131,17 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
               </div>
 
               {/* Modal Footer with Actions */}
-              <div className="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+              <div className="p-3.5 sm:p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 shrink-0">
                 <div className="text-xs text-slate-500 font-medium text-center sm:text-left">
                   <span>Mostrando <strong>{filteredVademecum.length}</strong> de <strong>{VADEMECUM_RAW_CATALOG.length}</strong> medicamentos.</span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                   <button
                     type="button"
                     onClick={() => setIsVademecumModalOpen(false)}
                     disabled={isImportingVademecum}
-                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
                   >
                     Cerrar
                   </button>
@@ -4141,20 +4154,20 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       }
                     }}
                     disabled={isImportingVademecum}
-                    className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black rounded-xl transition-all cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black rounded-xl transition-all cursor-pointer"
                     title="Borra el inventario actual y carga este catálogo limpio"
                   >
-                    Reemplazar Inventario
+                    Reemplazar Todo
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleImportVademecum('APPEND')}
                     disabled={isImportingVademecum}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-black rounded-xl shadow-lg shadow-purple-600/30 transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="col-span-2 sm:col-span-1 min-h-[44px] px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-black rounded-xl shadow-lg shadow-purple-600/30 transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Incorporar al Inventario Actual (+{VADEMECUM_RAW_CATALOG.length} Meds)</span>
+                    <span>Incorporar al Inventario (+{VADEMECUM_RAW_CATALOG.length} Meds)</span>
                   </button>
                 </div>
               </div>

@@ -32,12 +32,12 @@ const PrescriptionScanner: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-        <div className="p-8">
-          <div className="flex justify-between items-start mb-6">
+    <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-y-auto max-h-[92dvh] border border-slate-200">
+        <div className="p-5 sm:p-8">
+          <div className="flex justify-between items-start gap-2 mb-5 sm:mb-6">
             <div>
-              <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-2">
                 Escáner de Recetas IA
                 <Sparkles className="w-5 h-5 text-emerald-600" />
               </h2>
@@ -78,7 +78,7 @@ const PrescriptionScanner: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                   <Camera className="w-6 h-6 text-slate-400 mb-2" />
                   <h4 className="font-bold text-slate-800 text-sm">Usa buena luz</h4>

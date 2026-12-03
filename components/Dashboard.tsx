@@ -64,7 +64,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
   });
 
   return (
-    <div className="p-3 md:p-6 space-y-4 md:space-y-6 animate-in fade-in duration-500 pb-20 md:pb-8">
+    <div className="p-3 md:p-6 space-y-4 md:space-y-6 animate-in fade-in duration-500 pb-24 md:pb-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h2 className="text-xl md:text-2xl font-black text-slate-800 tracking-tight">Panel de Control & Alertas Sanitarias</h2>
@@ -113,6 +113,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
           icon={<CheckCircle2 className="text-emerald-600" />} 
           badgeClass="bg-emerald-50 text-emerald-700" 
           borderClass="border-emerald-100"
+          className="col-span-2 lg:col-span-1"
         />
       </div>
 
@@ -120,12 +121,12 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {/* Alerta de Lotes Vencidos */}
         <div className="bg-white p-4 md:p-6 rounded-2xl border border-rose-200/80 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-rose-800 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse shrink-0" />
               Lotes Vencidos (Retiro Inmediato)
             </h3>
-            <span className="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded-lg">
+            <span className="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded-lg shrink-0">
               {expiredMeds.length} Alertas
             </span>
           </div>
@@ -134,7 +135,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
             {expiredMeds.length > 0 ? expiredMeds.map(med => {
               const days = getDaysUntilExpiry(med.batches[0]?.expiryDate);
               return (
-                <div key={med.id} className="p-3 bg-rose-50/70 border border-rose-100 rounded-xl flex items-center justify-between">
+                <div key={med.id} className="p-3 bg-rose-50/70 border border-rose-100 rounded-xl flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 pr-3">
                     <div className="flex items-center gap-1.5 mb-0.5">
                       <span className="text-[8px] font-black uppercase px-1.5 py-0.5 bg-rose-200 text-rose-800 rounded">
@@ -163,12 +164,12 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
 
         {/* Alerta de Vencimiento Corto (<90 días) */}
         <div className="bg-white p-4 md:p-6 rounded-2xl border border-amber-200/80 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-amber-800 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
               Vencimiento Corto (Menor a 90 días)
             </h3>
-            <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-lg">
+            <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-lg shrink-0">
               {shortExpiryMeds.length} Alertas
             </span>
           </div>
@@ -177,7 +178,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
             {shortExpiryMeds.length > 0 ? shortExpiryMeds.map(med => {
               const days = getDaysUntilExpiry(med.batches[0]?.expiryDate);
               return (
-                <div key={med.id} className="p-3 bg-amber-50/60 border border-amber-100 rounded-xl flex items-center justify-between">
+                <div key={med.id} className="p-3 bg-amber-50/60 border border-amber-100 rounded-xl flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 pr-3">
                     <div className="flex items-center gap-1.5 mb-0.5">
                       <span className="text-[8px] font-black uppercase px-1.5 py-0.5 bg-amber-200 text-amber-900 rounded">
@@ -208,12 +209,12 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {/* Alerta de Stock Mínimo */}
         <div className="bg-white p-4 md:p-6 rounded-2xl border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-slate-800 flex items-center gap-2">
-              <div className="w-1.5 h-4 bg-rose-500 rounded-full" />
+              <div className="w-1.5 h-4 bg-rose-500 rounded-full shrink-0" />
               Stock Crítico (Bajo Mínimo Permitido)
             </h3>
-            <span className="text-[10px] font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg">
+            <span className="text-[10px] font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg shrink-0">
               {lowStock.length} Productos
             </span>
           </div>
@@ -225,7 +226,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
               const unitShort = isUnit ? 'uds' : 'cjs';
               const unitFull = isUnit ? 'Unidades' : 'Cajas';
               return (
-              <div key={med.id} className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100/80 rounded-xl transition-colors">
+              <div key={med.id} className="flex items-center justify-between gap-2 p-3 bg-slate-50 hover:bg-slate-100/80 rounded-xl transition-colors">
                 <div className="min-w-0 flex-1 pr-3">
                   <p className="font-bold text-slate-800 text-xs truncate uppercase">{med.name}</p>
                   <p className="text-[9px] text-slate-400 uppercase font-semibold">
@@ -244,12 +245,12 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
 
         {/* Alerta de Stock Máximo */}
         <div className="bg-white p-4 md:p-6 rounded-2xl border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-slate-800 flex items-center gap-2">
-              <div className="w-1.5 h-4 bg-purple-500 rounded-full" />
+              <div className="w-1.5 h-4 bg-purple-500 rounded-full shrink-0" />
               Sobre-Stock (Alcanzó o Superó Stock Máximo)
             </h3>
-            <span className="text-[10px] font-black text-purple-600 bg-purple-50 px-2 py-0.5 rounded-lg">
+            <span className="text-[10px] font-black text-purple-600 bg-purple-50 px-2 py-0.5 rounded-lg shrink-0">
               {overStock.length} Productos
             </span>
           </div>
@@ -261,7 +262,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
               const unitShort = isUnit ? 'uds' : 'cjs';
               const unitFull = isUnit ? 'Unidades' : 'Cajas';
               return (
-              <div key={med.id} className="flex items-center justify-between p-3 bg-purple-50/40 rounded-xl">
+              <div key={med.id} className="flex items-center justify-between gap-2 p-3 bg-purple-50/40 rounded-xl">
                 <div className="min-w-0 flex-1 pr-3">
                   <p className="font-bold text-slate-800 text-xs truncate uppercase">{med.name}</p>
                   <p className="text-[9px] text-purple-700/80 uppercase font-semibold">
@@ -289,10 +290,11 @@ interface StatCardProps {
   icon: React.ReactNode;
   badgeClass: string;
   borderClass?: string;
+  className?: string;
 }
 
-const StatCard: React.FC<StatCardProps> = ({ title, value, trend, icon, badgeClass, borderClass = 'border-slate-100' }) => (
-  <div className={`bg-white p-3.5 md:p-4 rounded-2xl border ${borderClass} shadow-sm hover:shadow-md transition-all group`}>
+const StatCard: React.FC<StatCardProps> = ({ title, value, trend, icon, badgeClass, borderClass = 'border-slate-100', className = '' }) => (
+  <div className={`bg-white p-3.5 md:p-4 rounded-2xl border ${borderClass} shadow-sm hover:shadow-md transition-all group ${className}`}>
     <div className="flex justify-between items-start mb-2">
       <div className="p-2 rounded-xl bg-slate-50 group-hover:scale-110 transition-transform shrink-0">
         {icon}

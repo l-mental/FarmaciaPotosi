@@ -176,16 +176,16 @@ const Reports: React.FC<ReportsProps> = ({
   };
 
   return (
-    <div className="p-4 md:p-8 space-y-6 md:space-y-8 animate-in slide-in-from-right-4 duration-500 pb-24 md:pb-12">
+    <div className="p-3 sm:p-4 md:p-8 space-y-5 md:space-y-8 animate-in slide-in-from-right-4 duration-500 pb-24 md:pb-12">
       {/* Header and Actions */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 md:gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-600 rounded-xl text-white shadow-md shadow-emerald-200">
-              <FileSpreadsheet className="w-6 h-6" />
+            <div className="p-2.5 bg-emerald-600 rounded-xl text-white shadow-md shadow-emerald-200 shrink-0">
+              <FileSpreadsheet className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight">Centro de Facturas y Reportes</h1>
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-800 tracking-tight">Centro de Facturas y Reportes</h1>
               <p className="text-xs text-slate-500">Gestión de facturación por Caja 1 y Caja 2, usuarios, ventas y exportación en Excel.</p>
             </div>
           </div>
@@ -195,7 +195,7 @@ const Reports: React.FC<ReportsProps> = ({
           {/* Main Excel Export Button requested by user */}
           <button 
             onClick={handleExportAllToExcel}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/25 active:scale-95 group"
+            className="flex-1 sm:flex-none min-h-[44px] flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/25 active:scale-95 group"
             title="Exportar todas las facturas y detalles a archivo Excel .xlsx"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-100 group-hover:scale-110 transition-transform" />
@@ -210,8 +210,8 @@ const Reports: React.FC<ReportsProps> = ({
         {/* SUCURSAL 1 (Central / Principal) */}
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs" />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs shrink-0" />
               <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">
                 Sucursal Central (Principal)
               </h3>
@@ -219,13 +219,13 @@ const Reports: React.FC<ReportsProps> = ({
                 Cajas 1 y 2
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
               <span className="text-xs font-bold text-slate-500">
                 Total Facturado: <strong className="text-slate-900 font-mono">{currencySymbol}{sucursal1Total.toFixed(2)}</strong> ({sucursal1SalesCount} ventas)
               </span>
               <button
                 onClick={() => setSelectedRegister(selectedRegister === 'SUCURSAL_1' ? 'ALL' : 'SUCURSAL_1')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
                   selectedRegister === 'SUCURSAL_1' 
                     ? 'bg-slate-900 text-white shadow-sm' 
                     : 'bg-slate-200/80 hover:bg-slate-300 text-slate-700'
@@ -344,8 +344,8 @@ const Reports: React.FC<ReportsProps> = ({
         {/* SUCURSAL 2 (Norte) */}
         <div className="space-y-3 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shadow-xs" />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shadow-xs shrink-0" />
               <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">
                 Sucursal 2 (Norte)
               </h3>
@@ -353,13 +353,13 @@ const Reports: React.FC<ReportsProps> = ({
                 Cajas 3 y 4
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
               <span className="text-xs font-bold text-slate-500">
                 Total Facturado: <strong className="text-slate-900 font-mono">{currencySymbol}{sucursal2Total.toFixed(2)}</strong> ({sucursal2SalesCount} ventas)
               </span>
               <button
                 onClick={() => setSelectedRegister(selectedRegister === 'SUCURSAL_2' ? 'ALL' : 'SUCURSAL_2')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
                   selectedRegister === 'SUCURSAL_2' 
                     ? 'bg-slate-900 text-white shadow-sm' 
                     : 'bg-slate-200/80 hover:bg-slate-300 text-slate-700'
@@ -891,9 +891,9 @@ const Reports: React.FC<ReportsProps> = ({
 
       {/* Sale Detail Modal with 5x8 Printing, Excel Download, and Void Button */}
       {selectedSale && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-            <div className={`p-5 md:p-6 text-white flex justify-between items-center shrink-0 ${
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[92dvh]">
+            <div className={`p-4 sm:p-6 text-white flex justify-between items-center gap-2 shrink-0 ${
               selectedSale.status === 'ANULADA' ? 'bg-rose-950' : 'bg-slate-900'
             }`}>
               <div className="flex items-center gap-3">
@@ -1016,13 +1016,13 @@ const Reports: React.FC<ReportsProps> = ({
             </div>
             
             {/* Modal Action Footer with Requested Print & Export Features & Void Button */}
-            <div className="p-4 md:p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-2.5 shrink-0">
+            <div className="p-3.5 sm:p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-2 shrink-0">
               {/* Void Button inside modal */}
               {selectedSale.status !== 'ANULADA' && onVoidSale && (
                 <button
                   type="button"
                   onClick={() => setVoidModalSale(selectedSale)}
-                  className="py-3 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-95"
+                  className="min-h-[44px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-95"
                 >
                   <Ban className="w-4 h-4 text-rose-600" />
                   <span>Anular Factura</span>
@@ -1032,7 +1032,7 @@ const Reports: React.FC<ReportsProps> = ({
               {/* 5x8 Printing Button */}
               <button 
                 onClick={() => generate5x8Invoice(selectedSale, currencySymbol, pharmacyInfo)}
-                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
+                className="flex-1 min-w-[140px] min-h-[44px] py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
               >
                 <Printer className="w-4 h-4" />
                 <span>Imprimir 5x8</span>
@@ -1041,7 +1041,7 @@ const Reports: React.FC<ReportsProps> = ({
               {/* Single Excel Invoice Button */}
               <button 
                 onClick={() => exportSingleInvoiceToExcel(selectedSale, pharmacyInfo, currencySymbol)}
-                className="py-3 px-4 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
+                className="min-h-[44px] py-2.5 px-4 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
               >
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                 <span>Excel</span>
@@ -1050,7 +1050,7 @@ const Reports: React.FC<ReportsProps> = ({
               {/* 80mm Ticket Print */}
               <button 
                 onClick={() => generateBolivianInvoice(selectedSale, currencySymbol, pharmacyInfo)}
-                className="py-3 px-3 bg-white border border-slate-200 text-slate-500 hover:bg-slate-100 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                className="min-h-[44px] py-2.5 px-3 bg-white border border-slate-200 text-slate-500 hover:bg-slate-100 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
                 title="Imprimir formato ticket térmico 80mm"
               >
                 <Receipt className="w-4 h-4" />
@@ -1059,7 +1059,7 @@ const Reports: React.FC<ReportsProps> = ({
 
               <button 
                 onClick={() => setSelectedSale(null)}
-                className="py-3 px-4 bg-slate-900 hover:bg-black text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
+                className="min-h-[44px] py-2.5 px-4 bg-slate-900 hover:bg-black text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
               >
                 Cerrar
               </button>
@@ -1070,8 +1070,8 @@ const Reports: React.FC<ReportsProps> = ({
 
       {/* Confirmation Modal to Void Sale */}
       {voidModalSale && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[250] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200 max-h-[92dvh] flex flex-col">
             <div className="p-5 bg-rose-600 text-white flex justify-between items-center">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-white/20 rounded-xl">
@@ -1087,7 +1087,7 @@ const Reports: React.FC<ReportsProps> = ({
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
               <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-2xl text-xs text-rose-900 space-y-1">
                 <p className="font-black flex items-center gap-1.5 text-rose-950">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -1115,18 +1115,18 @@ const Reports: React.FC<ReportsProps> = ({
                 />
               </div>
 
-              <div className="pt-2 flex gap-2.5">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row gap-2.5">
                 <button
                   type="button"
                   onClick={() => setVoidModalSale(null)}
-                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition-all"
+                  className="min-h-[44px] flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition-all"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmVoid}
-                  className="flex-[2] py-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-2xl shadow-lg shadow-rose-600/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+                  className="min-h-[44px] flex-[2] py-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-2xl shadow-lg shadow-rose-600/25 transition-all flex items-center justify-center gap-2 active:scale-95"
                 >
                   <Ban className="w-4 h-4" />
                   <span>Confirmar Anulación</span>

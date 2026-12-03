@@ -143,7 +143,7 @@ const AppContent: React.FC = () => {
     : '/pos';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row relative overflow-hidden">
+    <div className="h-[100dvh] bg-slate-50 flex flex-col md:flex-row relative overflow-hidden">
       {/* Floating System Alert Banner (Low battery / urgent alert style) */}
       <SystemNotificationBanner 
         alert={activeAlert}
@@ -161,17 +161,17 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout} 
       />
 
-      <main className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden pb-[76px] md:pb-0">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden pb-[calc(60px+env(safe-area-inset-bottom,0px))] md:pb-0">
         {isCloudConnected && isCloudTableReady === false && (
-          <div className="bg-amber-400 text-slate-950 px-4 py-2 text-xs font-black flex items-center justify-between shadow-md z-30 shrink-0">
+          <div className="bg-amber-400 text-slate-950 px-3 sm:px-4 py-2 text-xs font-black flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 shadow-md z-30 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <Database className="w-4 h-4 text-slate-950 shrink-0" />
-              <span className="truncate">Base de datos Supabase conectada. Falta crear la tabla farma_sync para persistencia permanente.</span>
+              <span className="text-[11px] sm:text-xs leading-tight">Supabase conectado. Falta crear la tabla farma_sync.</span>
             </div>
             <button
               type="button"
               onClick={() => setIsSupabaseSetupOpen(true)}
-              className="ml-3 px-3 py-1 bg-slate-900 hover:bg-black text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shrink-0"
+              className="self-start sm:self-auto sm:ml-3 px-3 py-1.5 bg-slate-900 hover:bg-black text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shrink-0"
             >
               Copiar SQL (1 Clic)
             </button>

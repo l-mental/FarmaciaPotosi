@@ -57,29 +57,29 @@ export const SupabaseSetupModal: React.FC<SupabaseSetupModalProps> = ({
     : 'https://supabase.com/dashboard';
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-[2.5rem] shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92dvh]">
         {/* Header */}
-        <div className="p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-500/20 text-emerald-400 rounded-2xl border border-emerald-500/30">
-              <Database className="w-6 h-6" />
+        <div className="p-4 sm:p-6 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 sm:p-2.5 bg-emerald-500/20 text-emerald-400 rounded-2xl border border-emerald-500/30 shrink-0">
+              <Database className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h3 className="font-black text-lg text-white">Activar Tabla en Supabase</h3>
-              <p className="text-xs text-slate-400 font-medium">1 solo paso para sincronizar permanentemente</p>
+            <div className="min-w-0">
+              <h3 className="font-black text-base sm:text-lg text-white truncate">Activar Tabla en Supabase</h3>
+              <p className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">1 solo paso para sincronizar permanentemente</p>
             </div>
           </div>
           <button 
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 font-medium space-y-2">
             <div className="flex items-center gap-2 font-black text-amber-950 text-sm">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -137,12 +137,12 @@ export const SupabaseSetupModal: React.FC<SupabaseSetupModalProps> = ({
         </div>
 
         {/* Footer actions */}
-        <div className="p-5 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <a
             href={sqlEditorUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full sm:w-auto py-2.5 px-4 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] py-2.5 px-4 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <span>Abrir SQL Editor en Supabase</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export const SupabaseSetupModal: React.FC<SupabaseSetupModalProps> = ({
             type="button"
             disabled={isVerifying}
             onClick={handleVerify}
-            className="w-full sm:w-auto py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[44px] py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
             <span>{isVerifying ? 'Verificando...' : 'Verificar Conexión'}</span>

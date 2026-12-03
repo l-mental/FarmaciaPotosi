@@ -17,16 +17,22 @@ const CustomersManager: React.FC<CustomersManagerProps> = ({ customers, sales, c
         <h2 className="text-xl sm:text-2xl font-black text-slate-800">Gestión de Pacientes</h2>
         <button 
           onClick={onOpenAddModal}
-          className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95 self-start sm:self-auto"
+          className="w-full sm:w-auto min-h-[44px] bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95"
         >
           + Nuevo Paciente
         </button>
       </div>
+      {customers.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
+          <Users className="w-10 h-10 text-slate-300 mx-auto" />
+          <p className="text-xs font-bold text-slate-400">No hay pacientes registrados aún.</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {customers.map(customer => (
           <div key={customer.id} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 font-black text-lg">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 font-black text-lg shrink-0">
                 {customer.name.charAt(0)}
               </div>
               <div className="min-w-0">
@@ -35,7 +41,7 @@ const CustomersManager: React.FC<CustomersManagerProps> = ({ customers, sales, c
               </div>
             </div>
             <div className="space-y-1 mb-4">
-              <p className="text-[11px] text-slate-500 flex items-center gap-2 truncate"><Globe className="w-3 h-3 shrink-0"/> {customer.email}</p>
+              <p className="text-[11px] text-slate-500 flex items-center gap-2 truncate"><Globe className="w-3 h-3 shrink-0"/> {customer.email || 'Sin correo'}</p>
               <p className="text-[11px] text-slate-500 flex items-center gap-2"><Users className="w-3 h-3 shrink-0"/> {customer.insuranceId}</p>
             </div>
             <div className="border-t border-slate-50 pt-3">
@@ -60,6 +66,7 @@ const CustomersManager: React.FC<CustomersManagerProps> = ({ customers, sales, c
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 };

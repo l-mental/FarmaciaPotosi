@@ -697,7 +697,7 @@ const BackupManager: React.FC<BackupManagerProps> = ({
 
       {/* Resumen de todos los datos insertados actualmente */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">
             Datos incluidos en tu Copia de Seguridad
           </h2>

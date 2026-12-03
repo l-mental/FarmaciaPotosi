@@ -223,8 +223,8 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[180] flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-5xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[180] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white w-full max-w-5xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white flex justify-between items-center shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -566,8 +566,8 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               </div>
             </div>
 
-            <div className="max-h-60 overflow-y-auto no-scrollbar">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="max-h-60 overflow-auto no-scrollbar">
+              <table className="w-full min-w-[640px] text-left border-collapse text-xs">
                 <thead className="bg-slate-100/80 text-[10px] font-black text-slate-500 uppercase sticky top-0">
                   <tr>
                     <th className="px-3 py-2">Fila</th>
@@ -644,7 +644,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isProcessing}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -655,7 +655,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   type="button"
                   onClick={() => handleRunImport('REPLACE')}
                   disabled={isProcessing || totalRawRows === 0}
-                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-md flex items-center gap-1.5 animate-pulse cursor-pointer"
+                  className="min-h-[42px] px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-md flex items-center gap-1.5 animate-pulse cursor-pointer"
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>Confirmar Reemplazar Todo ({existingCount} → {totalRawRows})</span>
@@ -665,7 +665,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   type="button"
                   onClick={() => setConfirmReplaceStep(true)}
                   disabled={isProcessing || totalRawRows === 0}
-                  className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                   title="Borra el inventario actual y deja únicamente los productos de este Excel"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -678,7 +678,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               type="button"
               onClick={() => handleRunImport('MERGE')}
               disabled={isProcessing || totalRawRows === 0}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               {isProcessing ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />

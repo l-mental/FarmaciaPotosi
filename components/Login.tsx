@@ -224,9 +224,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, staff = [], onRefreshStaff }) =>
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-[100dvh] bg-slate-100 flex items-center justify-center px-3 py-6 sm:p-4">
       <div className="max-w-sm w-full">
-        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-lg border border-slate-200 space-y-6">
+        <div className="bg-white p-5 sm:p-8 rounded-2xl shadow-lg border border-slate-200 space-y-5 sm:space-y-6">
           {/* Encabezado limpio y formal */}
           <div className="text-center space-y-2">
             <div className="inline-flex bg-emerald-600 p-3 rounded-xl shadow-sm">
@@ -303,7 +303,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, staff = [], onRefreshStaff }) =>
 
             <button 
               type="submit"
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.99] cursor-pointer"
+              className="w-full min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.99] cursor-pointer"
             >
               <span>Iniciar Sesión</span>
               <ArrowRight className="w-4 h-4" />
@@ -336,14 +336,14 @@ const Login: React.FC<LoginProps> = ({ onLogin, staff = [], onRefreshStaff }) =>
                       key={u.id}
                       type="button"
                       onClick={() => selectUserPreset(u)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs transition-all flex items-center gap-1.5 cursor-pointer ${
                         isSelected 
                           ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-semibold' 
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      <UserIcon className="w-3 h-3 opacity-60" />
-                      <span>{u.name}</span>
+                      <UserIcon className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                      <span className="truncate max-w-[180px]">{u.name}</span>
                     </button>
                   );
                 })}

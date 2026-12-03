@@ -29,10 +29,10 @@ const MobileNav: React.FC<MobileNavProps> = ({ activeTab, currentUser }) => {
   }, [location.pathname]);
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 h-[76px] bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-white/5 shadow-[0_-8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgb(0,0,0,0.4)] z-[90] flex items-center">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 min-h-[60px] pb-[env(safe-area-inset-bottom,0px)] bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-white/5 shadow-[0_-8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgb(0,0,0,0.4)] z-[90] flex items-center">
       <div 
         ref={scrollContainerRef}
-        className="flex items-center gap-1 w-full h-full px-4 overflow-x-auto no-scrollbar select-none scroll-smooth"
+        className="flex items-center gap-1 w-full py-1.5 px-2.5 overflow-x-auto no-scrollbar select-none scroll-smooth"
       >
         {canUserAccessSection(currentUser, 'DASHBOARD') && (
           <MobileTabButton to="/dashboard" icon={<LayoutDashboard />} label="Dashboard" />
@@ -70,15 +70,15 @@ const MobileTabButton = ({ to, icon, label }: { to: string, icon: any, label: st
   <NavLink 
     to={to}
     className={({ isActive }) => 
-      `flex flex-col items-center justify-center py-2 px-3 rounded-2xl transition-all duration-300 min-w-[74px] shrink-0 gap-1 select-none ${
+      `flex flex-col items-center justify-center min-h-[44px] py-1.5 px-2.5 rounded-xl transition-all duration-200 min-w-[66px] shrink-0 gap-0.5 select-none ${
         isActive 
-          ? 'active-mobile-tab text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 font-bold scale-105 border border-emerald-100/50 dark:border-emerald-500/15' 
+          ? 'active-mobile-tab text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 font-bold border border-emerald-100/50 dark:border-emerald-500/15' 
           : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-amber-500 border border-transparent'
       }`
     }
   >
-    {React.cloneElement(icon, { className: 'w-5 h-5' })}
-    <span className="text-[10px] tracking-tight">{label}</span>
+    {React.cloneElement(icon, { className: 'w-[18px] h-[18px]' })}
+    <span className="text-[10px] leading-none tracking-tight">{label}</span>
   </NavLink>
 );
 

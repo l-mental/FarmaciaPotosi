@@ -269,7 +269,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         </div>
         <button
           onClick={() => setIsAddingNew(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+          className="w-full sm:w-auto min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
         >
           <Plus className="w-3.5 h-3.5" /> Nueva Compra
         </button>
@@ -280,7 +280,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         <button
           type="button"
           onClick={() => setWarehouseFilter(prev => prev === 'SUCURSAL_1' ? 'ALL' : 'SUCURSAL_1')}
-          className={`text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+          className={`text-left p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 ${
             warehouseFilter === 'SUCURSAL_1'
               ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-500/20 shadow-sm'
               : 'bg-white border-slate-200 hover:border-emerald-300 shadow-sm'
@@ -313,7 +313,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         <button
           type="button"
           onClick={() => setWarehouseFilter(prev => prev === 'SUCURSAL_2' ? 'ALL' : 'SUCURSAL_2')}
-          className={`text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+          className={`text-left p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 ${
             warehouseFilter === 'SUCURSAL_2'
               ? 'bg-purple-50 border-purple-400 ring-2 ring-purple-500/20 shadow-sm'
               : 'bg-white border-slate-200 hover:border-purple-300 shadow-sm'
@@ -460,7 +460,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-1.5 border border-slate-200 bg-white text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm"
+            className="flex-1 lg:flex-none min-h-[42px] flex items-center justify-center gap-2 px-4 py-2 border border-slate-200 bg-white text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm"
           >
             <Download className="w-3 h-3" /> Exportar Excel
           </button>
@@ -599,7 +599,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       {/* Register Purchase Modal */}
       <AnimatePresence>
         {isAddingNew && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4">
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -611,16 +611,16 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[92vh]"
+              className="bg-white w-full max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-5 sm:p-6 bg-blue-600 text-white flex justify-between items-center shrink-0">
-                <div className="flex items-center gap-3 sm:gap-4">
-                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-                    <Plus className="w-6 h-6" />
+              <div className="p-4 sm:p-6 bg-blue-600 text-white flex justify-between items-center gap-2 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
+                    <Plus className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
-                  <div>
-                    <h3 className="text-lg sm:text-xl font-black">Registrar Nueva Compra</h3>
-                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-xl font-black truncate">Registrar Nueva Compra</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 truncate">
                       Elige si el ingreso va a Almacén Sucursal 1 o Almacén Sucursal 2
                     </p>
                   </div>
@@ -782,9 +782,9 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     <button
                       type="button"
                       onClick={handleAddItem}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
+                      className="min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 rounded-xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                     >
-                      <Plus className="w-5 h-5 md:hidden" />
+                      <Plus className="w-4 h-4 md:hidden" />
                       <span className="text-[10px] font-black uppercase tracking-widest">Añadir</span>
                     </button>
                   </div>
@@ -879,18 +879,18 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3 mt-auto shrink-0">
+              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 mt-auto shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddingNew(false)}
-                  className="px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 hover:bg-slate-200 transition-all"
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 bg-slate-200/70 sm:bg-transparent hover:bg-slate-200 transition-all"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleSubmitPurchase}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+                  className="min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95"
                 >
                   Guardar Compra
                 </button>
@@ -903,7 +903,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       {/* Details View Modal */}
       <AnimatePresence>
         {selectedPurchase && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -915,24 +915,24 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-y-auto max-h-[90dvh]"
+              className="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-6 bg-emerald-600 text-white flex justify-between items-center">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-                    <FileText className="w-6 h-6" />
+              <div className="p-4 sm:p-6 bg-emerald-600 text-white flex justify-between items-center shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
-                  <div>
-                    <h3 className="text-xl font-black italic uppercase">Detalle de Compra</h3>
-                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">Nº {selectedPurchase.invoiceNumber}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-black italic uppercase truncate">Detalle de Compra</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 truncate">Nº {selectedPurchase.invoiceNumber}</p>
                   </div>
                 </div>
-                <button onClick={() => setSelectedPurchase(null)} className="p-2 hover:bg-white/10 rounded-lg transition-all">
+                <button onClick={() => setSelectedPurchase(null)} className="p-2 hover:bg-white/10 rounded-lg transition-all shrink-0">
                   <X className="w-6 h-6" />
                 </button>
               </div>
 
-              <div className="p-6 sm:p-8 space-y-6">
+              <div className="p-4 sm:p-8 space-y-5 overflow-y-auto flex-1">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div className="space-y-4">
                     <div>
@@ -986,12 +986,12 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 </div>
               </div>
 
-              <div className="p-6 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end gap-2.5">
+              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:justify-end gap-2.5 shrink-0">
                 {selectedPurchase.status === 'Pendiente' && onUpdateStatus && (
                   <button
                     type="button"
                     onClick={() => handleReceivePendingPurchase(selectedPurchase)}
-                    className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center gap-2"
+                    className="min-h-[44px] px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                   >
                     <PackageCheck className="w-4 h-4" />
                     Recibir en Almacén
@@ -1000,7 +1000,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedPurchase(null)}
-                  className="px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
+                  className="min-h-[44px] px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
                 >
                   Cerrar Detalle
                 </button>

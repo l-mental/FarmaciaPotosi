@@ -99,53 +99,68 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
   return (
     <>
       {inHeader ? (
-        /* Tarjeta Central en Encabezado Superior (entre Farma | SoftPlus y la alarma) */
-        <div className={`flex items-center gap-2 sm:gap-3 bg-slate-50 hover:bg-slate-100/90 border border-slate-200/90 rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-2xs transition-all ${className}`}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </div>
-
-            <div className="flex flex-col justify-center min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 shrink-0">
-                  Ventas:
-                </span>
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={selectedPeriod}
-                    onChange={(e) => setSelectedPeriod(e.target.value as TimePeriod)}
-                    className="text-[10px] sm:text-[11px] font-black text-slate-800 bg-white border border-slate-200 rounded-lg pl-1.5 pr-4 py-0.5 outline-none cursor-pointer hover:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors shadow-2xs appearance-none"
-                    title="Configurar periodo: Día, Semana, Mes, Bimestre, Trimestre, Año"
-                  >
-                    {(Object.keys(TIME_PERIOD_LABELS) as TimePeriod[]).map(p => (
-                      <option key={p} value={p}>{TIME_PERIOD_LABELS[p].short}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-2.5 h-2.5 text-slate-400 absolute right-1 pointer-events-none" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-xs sm:text-sm font-black font-mono tabular-nums text-slate-900 tracking-tight truncate">
-                  {currencySymbol}{totalRevenue.toFixed(2)}
-                </span>
-                <span className="text-[9px] sm:text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.2 rounded-md whitespace-nowrap">
-                  {totalCount} {totalCount === 1 ? 'venta' : 'ventas'}
-                </span>
-              </div>
-            </div>
-          </div>
-
+        <>
+          {/* Versión Móvil Compacta (Botón 1-fila que abre el monitor completo) */}
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="ml-0.5 sm:ml-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] sm:text-[11px] font-black flex items-center gap-1 shadow-xs shadow-emerald-600/20 transition-all active:scale-95 shrink-0 whitespace-nowrap"
-            title="Abrir ventana emergente con reporte completo y filtros"
+            className="flex md:hidden items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl px-2 h-9 shadow-2xs transition-all active:scale-95 shrink-0"
+            title="Ver resumen de ventas"
           >
-            <span>Ver Más ↗</span>
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="text-[11px] font-black font-mono tabular-nums whitespace-nowrap">
+              {currencySymbol}{totalRevenue.toFixed(0)}
+            </span>
           </button>
-        </div>
+
+          {/* Tarjeta Central en Encabezado Superior Desktop */}
+          <div className={`hidden md:flex items-center gap-3 bg-slate-50 hover:bg-slate-100/90 border border-slate-200/90 rounded-2xl px-3 py-1.5 shadow-2xs transition-all ${className}`}>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-4 h-4" />
+              </div>
+
+              <div className="flex flex-col justify-center min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 shrink-0">
+                    Ventas:
+                  </span>
+                  <div className="relative inline-flex items-center">
+                    <select
+                      value={selectedPeriod}
+                      onChange={(e) => setSelectedPeriod(e.target.value as TimePeriod)}
+                      className="text-[11px] font-black text-slate-800 bg-white border border-slate-200 rounded-lg pl-1.5 pr-4 py-0.5 outline-none cursor-pointer hover:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors shadow-2xs appearance-none"
+                      title="Configurar periodo: Día, Semana, Mes, Bimestre, Trimestre, Año"
+                    >
+                      {(Object.keys(TIME_PERIOD_LABELS) as TimePeriod[]).map(p => (
+                        <option key={p} value={p}>{TIME_PERIOD_LABELS[p].short}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-2.5 h-2.5 text-slate-400 absolute right-1 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="text-sm font-black font-mono tabular-nums text-slate-900 tracking-tight truncate">
+                    {currencySymbol}{totalRevenue.toFixed(2)}
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.2 rounded-md whitespace-nowrap">
+                    {totalCount} {totalCount === 1 ? 'venta' : 'ventas'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="ml-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-black flex items-center gap-1 shadow-xs shadow-emerald-600/20 transition-all active:scale-95 shrink-0 whitespace-nowrap"
+              title="Abrir ventana emergente con reporte completo y filtros"
+            >
+              <span>Ver Más ↗</span>
+            </button>
+          </div>
+        </>
       ) : (
         /* Tarjeta compacta persistente (modo flotante estándar) */
         <div className={`transition-all duration-300 ${className}`}>
@@ -238,8 +253,8 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
 
       {/* 2. Ventana emergente con el desglose detallado de ventas */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[190] flex items-center justify-center p-3 md:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[190] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-3xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200">
             
             {/* Modal Header */}
             <div className="p-4 md:p-6 bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white flex justify-between items-center shrink-0">

@@ -41,23 +41,23 @@ const SystemNotificationBanner: React.FC<SystemNotificationBannerProps> = ({
     <div className="fixed top-3 left-0 right-0 z-[200] px-3 sm:px-6 pointer-events-none flex flex-col items-center gap-2">
       {/* 1. Browser Native Notification Permission Prompt (if not granted yet) */}
       {permissionStatus === 'default' && (
-        <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-amber-500/40 flex items-center justify-between gap-3 max-w-lg w-full animate-in slide-in-from-top-4 duration-300">
+        <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white px-3.5 py-2.5 rounded-2xl shadow-2xl border border-amber-500/40 flex items-center justify-between gap-2.5 max-w-lg w-full animate-in slide-in-from-top-4 duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 bg-amber-500 text-slate-900 rounded-xl shrink-0">
               <Bell className="w-4 h-4 animate-bounce" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-black text-slate-100 truncate">
-                ¿Activar avisos en la pantalla de tu celular y PC?
+              <p className="text-xs font-black text-slate-100 leading-tight">
+                ¿Activar avisos en tu celular y PC?
               </p>
-              <p className="text-[10px] text-slate-400 font-medium">
-                Te notificará cada {intervalMinutes} min como aviso de batería baja cuando haya stock crítico.
+              <p className="text-[10px] text-slate-400 font-medium line-clamp-2">
+                Te avisará cada {intervalMinutes} min cuando haya stock crítico.
               </p>
             </div>
           </div>
           <button
             onClick={onRequestPermission}
-            className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-[11px] rounded-xl shrink-0 transition-all active:scale-95 shadow"
+            className="px-3 min-h-[36px] bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-[11px] rounded-xl shrink-0 transition-all active:scale-95 shadow"
           >
             Permitir
           </button>
@@ -66,7 +66,7 @@ const SystemNotificationBanner: React.FC<SystemNotificationBannerProps> = ({
 
       {/* 2. Active Critical System Alert Banner (Styled like mobile low-battery / desktop notification) */}
       {alert && (
-        <div className="pointer-events-auto bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950 text-white rounded-3xl shadow-2xl border-2 border-amber-500/60 p-4 max-w-lg w-full animate-in slide-in-from-top-6 duration-300 ring-4 ring-amber-500/10">
+        <div className="pointer-events-auto bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950 text-white rounded-3xl shadow-2xl border-2 border-amber-500/60 p-3.5 sm:p-4 max-w-lg w-full max-h-[85dvh] overflow-y-auto animate-in slide-in-from-top-6 duration-300 ring-4 ring-amber-500/10">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="relative">

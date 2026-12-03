@@ -105,19 +105,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-      <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="p-6 md:p-8 bg-slate-900 text-white flex justify-between items-center">
+    <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+      <div className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200">
+        <div className="p-4 sm:p-6 md:p-8 bg-slate-900 text-white flex justify-between items-center shrink-0">
           <div>
-            <h2 className="text-xl md:text-2xl font-black">Configuración</h2>
-            <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">Farmacia, Avisos, Moneda & Pagos</p>
+            <h2 className="text-lg sm:text-xl md:text-2xl font-black">Configuración</h2>
+            <p className="text-slate-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest">Farmacia, Avisos, Moneda & Pagos</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
             <X className="w-6 h-6" />
           </button>
         </div>
         
-        <div className="p-6 md:p-8 space-y-8 overflow-y-auto max-h-[75vh] no-scrollbar">
+        <div className="p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-8 overflow-y-auto flex-1 no-scrollbar">
           
           {/* Pharmacy Info Section */}
           <div>
@@ -141,7 +141,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 block mb-1">Razón Social Legal</label>
                   <input 
@@ -166,7 +166,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 block mb-1">Dirección</label>
                   <input 
@@ -203,13 +203,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
-              <div className="pt-2 flex justify-between items-center">
+              <div className="pt-2 flex flex-wrap justify-between items-center gap-2">
                 {savedPharmacyMsg && (
                   <span className="text-xs text-emerald-600 font-bold">¡Datos guardados!</span>
                 )}
                 <button
                   type="submit"
-                  className="ml-auto px-4 py-2 bg-emerald-600 text-white font-black text-xs rounded-xl shadow hover:bg-emerald-700 transition-all active:scale-95"
+                  className="w-full sm:w-auto min-h-[42px] ml-auto px-4 py-2 bg-emerald-600 text-white font-black text-xs rounded-xl shadow hover:bg-emerald-700 transition-all active:scale-95"
                 >
                   Guardar Datos de Farmacia
                 </button>
@@ -228,7 +228,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="bg-slate-50 p-4 rounded-3xl border border-slate-200/80 space-y-3.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-black text-slate-800">Avisos periódicos estilo batería baja</p>
                     <p className="text-[10px] text-slate-400 font-medium">
@@ -511,14 +511,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* NUBE GRATUITA SUPABASE (PERMANENTE 2+ AÑOS) */}
           <div className="pt-6 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
-                <Cloud className="w-4 h-4 text-emerald-600" />
+                <Cloud className="w-4 h-4 text-emerald-600 shrink-0" />
                 <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest">
                   Base de Datos en la Nube (Supabase - Gratuita y Permanente)
                 </label>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800">
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 shrink-0">
                 2+ Años Gratis
               </span>
             </div>
@@ -686,7 +686,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p><strong>2.</strong> En el menú izquierdo ve a <strong>SQL Editor</strong>, pega el script de abajo y haz clic en <strong>RUN</strong>.</p>
                     <p><strong>3.</strong> En <strong>Project Settings &gt; API</strong> copia la <strong>URL</strong> y la <strong>anon public key</strong>, pégalas aquí arriba y haz clic en <em>Conectar</em>.</p>
                     
-                    <div className="pt-2 flex items-center gap-2">
+                    <div className="pt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
