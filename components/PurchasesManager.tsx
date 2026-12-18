@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   ShoppingBag, Plus, Search, Filter,
   Warehouse, CheckCircle2, Clock, Ban, FileText,
-  Eye, Download, X, Trash2, Pill, User as UserIcon, Building2, PackageCheck
+  Eye, Download, X, Trash2, Pill, User as UserIcon, Building2, PackageCheck, Pencil, Calendar
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Purchase, Supplier, Medication, PurchaseItem, PurchaseStatus } from '@/types';
@@ -14,6 +14,7 @@ import {
   normalizeWarehouseLabel,
   getMedBranchStock
 } from '@/constants';
+import DecimalInput from '@/components/ui/DecimalInput';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface PurchasesManagerProps {
@@ -21,43 +22,89 @@ interface PurchasesManagerProps {
   suppliers: Supplier[];
   medications: Medication[];
   onRegister: (purchase: Purchase) => void;
+  onUpdatePurchase?: (purchase: Purchase) => void;
+  onDeletePurchase?: (purchaseId: string) => void;
   onUpdateStatus?: (purchaseId: string, status: PurchaseStatus) => void;
   currencySymbol: string;
 }
+
+interface PurchaseItemDraft {
+  medicationId: string;
+  quantity: number | '';
+  costPrice: number | '';
+  lotNumber: string;
+  expiryDate: string;
+  isUnitPurchase: boolean;
+}
+
+const getTodayISO = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const toInputDateValue = (raw?: string): string => {
+  if (!raw) return getTodayISO();
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return trimmed.slice(0, 10);
+  // Handle DD/MM/YYYY or D/M/YYYY
+  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    const day = slashMatch[1].padStart(2, '0');
+    const month = slashMatch[2].padStart(2, '0');
+    const year = slashMatch[3];
+    return `${year}-${month}-${day}`;
+  }
+  return getTodayISO();
+};
+
+const formatMoney = (value?: number | null): string => {
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toFixed(2) : '0.00';
+};
 
 const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   purchases,
   suppliers,
   medications,
   onRegister,
+  onUpdatePurchase,
+  onDeletePurchase,
   onUpdateStatus,
   currencySymbol
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState<'ALL' | 'SUCURSAL_1' | 'SUCURSAL_2'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | PurchaseStatus>('ALL');
-  const [isAddingNew, setIsAddingNew] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
 
-  // New Purchase Form State
-  const [newPurchase, setNewPurchase] = useState<Partial<Purchase>>({
+  const createEmptyPurchase = (): Partial<Purchase> => ({
     invoiceNumber: '',
     supplierId: '',
     warehouseName: WAREHOUSE_SUCURSAL_1,
     status: 'Completado',
     items: [],
     total: 0,
-    registrationDate: new Date().toLocaleDateString('es-BO')
+    registrationDate: getTodayISO(),
+    invoiceDate: getTodayISO()
   });
 
-  const [newItem, setNewItem] = useState<Partial<PurchaseItem>>({
+  const createEmptyItemDraft = (): PurchaseItemDraft => ({
     medicationId: '',
     quantity: 1,
-    costPrice: 0,
+    costPrice: '',
     lotNumber: '',
     expiryDate: '',
-    isUnitPurchase: false
+    isUnitPurchase: true
   });
+
+  const [newPurchase, setNewPurchase] = useState<Partial<Purchase>>(createEmptyPurchase);
+  const [newItem, setNewItem] = useState<PurchaseItemDraft>(createEmptyItemDraft);
 
   const selectedMedForItem = useMemo(
     () => medications.find(m => m.id === newItem.medicationId) || null,
@@ -66,85 +113,196 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
 
   const selectedTargetBranchNum: 1 | 2 = isBranch2Name(newPurchase.warehouseName) ? 2 : 1;
 
+  const openCreateModal = () => {
+    setEditingPurchaseId(null);
+    setNewPurchase(createEmptyPurchase());
+    setNewItem(createEmptyItemDraft());
+    setIsFormOpen(true);
+  };
+
+  const openEditModal = (purchase: Purchase) => {
+    setEditingPurchaseId(purchase.id);
+    setNewPurchase({
+      ...purchase,
+      warehouseName: normalizeWarehouseLabel(purchase.warehouseName),
+      registrationDate: toInputDateValue(purchase.registrationDate || purchase.timestamp),
+      invoiceDate: toInputDateValue(purchase.invoiceDate || purchase.registrationDate || purchase.timestamp),
+      items: (purchase.items || []).map(it => ({ ...it }))
+    });
+    setNewItem(createEmptyItemDraft());
+    setSelectedPurchase(null);
+    setIsFormOpen(true);
+  };
+
+  const closeFormModal = () => {
+    setIsFormOpen(false);
+    setEditingPurchaseId(null);
+  };
+
   const handleAddItem = () => {
-    if (!newItem.medicationId || !newItem.quantity || !newItem.costPrice || !newItem.lotNumber || !newItem.expiryDate) {
-      alert('Por favor complete todos los campos del producto.');
+    const qtyNum = Number(newItem.quantity);
+    const costNum = Number(newItem.costPrice);
+
+    if (
+      !newItem.medicationId ||
+      newItem.quantity === '' ||
+      !Number.isFinite(qtyNum) ||
+      qtyNum <= 0 ||
+      newItem.costPrice === '' ||
+      !Number.isFinite(costNum) ||
+      costNum <= 0 ||
+      !newItem.lotNumber.trim() ||
+      !newItem.expiryDate
+    ) {
+      alert('Por favor complete todos los campos del producto (cantidad y costo mayores a 0, lote y vencimiento).');
       return;
     }
 
     const medication = medications.find(m => m.id === newItem.medicationId);
     if (!medication) return;
 
-    const subtotal = parseFloat(((newItem.quantity || 0) * (newItem.costPrice || 0)).toFixed(2));
+    const subtotal = parseFloat((qtyNum * costNum).toFixed(2));
     const item: PurchaseItem = {
       medicationId: medication.id,
       medicationName: medication.name,
-      quantity: newItem.quantity || 0,
-      costPrice: newItem.costPrice || 0,
-      lotNumber: newItem.lotNumber || '',
-      expiryDate: newItem.expiryDate || '',
+      quantity: qtyNum,
+      costPrice: parseFloat(costNum.toFixed(2)),
+      lotNumber: newItem.lotNumber.trim(),
+      expiryDate: newItem.expiryDate,
       subtotal,
       isUnitPurchase: Boolean(newItem.isUnitPurchase || medication.isUnitOnly || medication.unitsPerBox === 1)
     };
 
-    setNewPurchase(prev => ({
-      ...prev,
-      items: [...(prev.items || []), item],
-      total: parseFloat((((prev.total || 0) + subtotal)).toFixed(2))
-    }));
+    setNewPurchase(prev => {
+      const updatedItems = [...(prev.items || []), item];
+      const updatedTotal = parseFloat(
+        updatedItems.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0).toFixed(2)
+      );
+      return {
+        ...prev,
+        items: updatedItems,
+        total: updatedTotal
+      };
+    });
 
-    setNewItem({
-      medicationId: '',
-      quantity: 1,
-      costPrice: 0,
-      lotNumber: '',
-      expiryDate: '',
-      isUnitPurchase: false
+    setNewItem(createEmptyItemDraft());
+  };
+
+  const handleUpdateDraftItemField = (
+    index: number,
+    field: 'quantity' | 'costPrice',
+    val: number | ''
+  ) => {
+    setNewPurchase(prev => {
+      const items = [...(prev.items || [])];
+      const current = items[index];
+      if (!current) return prev;
+      const numericVal = val === '' ? 0 : Number(val);
+      const nextQty = field === 'quantity' ? numericVal : current.quantity;
+      const nextCost = field === 'costPrice' ? numericVal : current.costPrice;
+      const nextSubtotal = parseFloat(((Number(nextQty) || 0) * (Number(nextCost) || 0)).toFixed(2));
+      items[index] = {
+        ...current,
+        quantity: nextQty,
+        costPrice: nextCost,
+        subtotal: nextSubtotal
+      };
+      const updatedTotal = parseFloat(
+        items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0).toFixed(2)
+      );
+      return { ...prev, items, total: updatedTotal };
     });
   };
 
   const handleRemoveItem = (index: number) => {
-    const itemToRemove = newPurchase.items![index];
-    setNewPurchase(prev => ({
-      ...prev,
-      items: prev.items!.filter((_, i) => i !== index),
-      total: Math.max(0, parseFloat(((prev.total || 0) - itemToRemove.subtotal).toFixed(2)))
-    }));
+    setNewPurchase(prev => {
+      const updatedItems = (prev.items || []).filter((_, i) => i !== index);
+      const updatedTotal = parseFloat(
+        updatedItems.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0).toFixed(2)
+      );
+      return {
+        ...prev,
+        items: updatedItems,
+        total: updatedTotal
+      };
+    });
   };
 
   const handleSubmitPurchase = () => {
-    if (!newPurchase.invoiceNumber || !newPurchase.supplierId || !newPurchase.items?.length) {
-      alert('Por favor complete la información básica de la compra y añada al menos un producto.');
+    if (!newPurchase.invoiceNumber?.trim() || !newPurchase.supplierId || !newPurchase.items?.length) {
+      alert('Por favor complete Nº de factura, proveedor y añada al menos un producto.');
+      return;
+    }
+
+    const hasInvalidItem = newPurchase.items.some(
+      it => !it.quantity || it.quantity <= 0 || !it.costPrice || it.costPrice <= 0
+    );
+    if (hasInvalidItem) {
+      alert('Todos los productos deben tener cantidad y costo mayores a 0.');
       return;
     }
 
     const supplier = suppliers.find(s => s.id === newPurchase.supplierId);
     const chosenWarehouse = normalizeWarehouseLabel(newPurchase.warehouseName);
+    const regDate = newPurchase.registrationDate || getTodayISO();
+    const invDate = newPurchase.invoiceDate || regDate;
+    const computedTotal = parseFloat(
+      newPurchase.items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0).toFixed(2)
+    );
+
+    if (editingPurchaseId) {
+      const existing = purchases.find(p => p.id === editingPurchaseId);
+      const updatedPurchase: Purchase = {
+        id: editingPurchaseId,
+        timestamp: existing?.timestamp || new Date().toISOString(),
+        invoiceNumber: newPurchase.invoiceNumber.trim(),
+        supplierId: newPurchase.supplierId,
+        supplierName: supplier?.name || existing?.supplierName || 'Desconocido',
+        warehouseName: chosenWarehouse,
+        total: computedTotal,
+        status: (newPurchase.status as PurchaseStatus) || 'Completado',
+        items: newPurchase.items,
+        registrationDate: regDate,
+        invoiceDate: invDate
+      };
+      onUpdatePurchase?.(updatedPurchase);
+      closeFormModal();
+      return;
+    }
 
     const completedPurchase: Purchase = {
-      id: (purchases.length + 1).toString(),
+      id: `C-${Date.now().toString().slice(-6)}`,
       timestamp: new Date().toISOString(),
-      invoiceNumber: newPurchase.invoiceNumber!,
-      supplierId: newPurchase.supplierId!,
+      invoiceNumber: newPurchase.invoiceNumber.trim(),
+      supplierId: newPurchase.supplierId,
       supplierName: supplier?.name || 'Desconocido',
       warehouseName: chosenWarehouse,
-      total: newPurchase.total || 0,
+      total: computedTotal,
       status: (newPurchase.status as PurchaseStatus) || 'Completado',
-      items: newPurchase.items!,
-      registrationDate: new Date().toLocaleDateString('es-BO')
+      items: newPurchase.items,
+      registrationDate: regDate,
+      invoiceDate: invDate
     };
 
     onRegister(completedPurchase);
-    setIsAddingNew(false);
-    setNewPurchase({
-      invoiceNumber: '',
-      supplierId: '',
-      warehouseName: WAREHOUSE_SUCURSAL_1,
-      status: 'Completado',
-      items: [],
-      total: 0,
-      registrationDate: new Date().toLocaleDateString('es-BO')
-    });
+    closeFormModal();
+    setNewPurchase(createEmptyPurchase());
+    setNewItem(createEmptyItemDraft());
+  };
+
+  const handleDeleteClick = (purchase: Purchase) => {
+    if (!onDeletePurchase) return;
+    const whLabel = normalizeWarehouseLabel(purchase.warehouseName);
+    const stockNote =
+      purchase.status === 'Completado'
+        ? `\n\nComo esta compra estaba Completada, se descontará automáticamente el stock ingresado en ${whLabel}.`
+        : '';
+    if (confirm(`¿Eliminar la compra #${purchase.invoiceNumber} (${purchase.supplierName})?${stockNote}`)) {
+      onDeletePurchase(purchase.id);
+      if (selectedPurchase?.id === purchase.id) {
+        setSelectedPurchase(null);
+      }
+    }
   };
 
   const filteredPurchases = useMemo(() => {
@@ -188,12 +346,13 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   const handleExportExcel = () => {
     const rows = filteredPurchases.map(p => ({
       ID: p.id,
-      Fecha: p.registrationDate,
+      Fecha_Registro: p.registrationDate,
+      Fecha_Emision_Factura: p.invoiceDate || p.registrationDate,
       Factura: p.invoiceNumber,
       Proveedor: p.supplierName,
       Almacen: normalizeWarehouseLabel(p.warehouseName),
       Items: p.items.length,
-      Total: p.total,
+      Total: formatMoney(p.total),
       Estado: p.status
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -268,7 +427,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
           </div>
         </div>
         <button
-          onClick={() => setIsAddingNew(true)}
+          onClick={openCreateModal}
           className="w-full sm:w-auto min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
         >
           <Plus className="w-3.5 h-3.5" /> Nueva Compra
@@ -305,7 +464,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
           <div className="text-right shrink-0">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Invertido</span>
             <span className="text-base font-black text-emerald-700 font-mono">
-              {currencySymbol} {stats.suc1Total.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {currencySymbol} {formatMoney(stats.suc1Total)}
             </span>
           </div>
         </button>
@@ -338,7 +497,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
           <div className="text-right shrink-0">
             <span className="text-[9px] font-black text-slate-400 uppercase block">Invertido</span>
             <span className="text-base font-black text-purple-700 font-mono">
-              {currencySymbol} {stats.suc2Total.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {currencySymbol} {formatMoney(stats.suc2Total)}
             </span>
           </div>
         </button>
@@ -486,29 +645,70 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   <p className="text-sm font-black text-slate-800 uppercase truncate">{purchase.supplierName}</p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {renderWarehouseBadge(purchase.warehouseName)}
-                    <span className="text-[10px] text-slate-400 font-bold">{purchase.registrationDate}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500 font-bold">
+                    <span>Reg: {purchase.registrationDate}</span>
+                    {purchase.invoiceDate && <span>Fact: {purchase.invoiceDate}</span>}
                   </div>
                 </div>
                 <div className="text-right shrink-0 space-y-1">
                   <span className="text-sm font-black text-blue-700 font-mono tabular-nums block">
-                    {currencySymbol} {purchase.total.toLocaleString()}
+                    {currencySymbol} {formatMoney(purchase.total)}
                   </span>
                   {renderStatusBadge(purchase.status)}
                 </div>
               </div>
-              {purchase.status === 'Pendiente' && onUpdateStatus && (
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                {purchase.status === 'Pendiente' && onUpdateStatus && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleReceivePendingPurchase(purchase);
+                    }}
+                    className="flex-1 min-h-[38px] px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1"
+                  >
+                    <PackageCheck className="w-3.5 h-3.5" />
+                    Recibir
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleReceivePendingPurchase(purchase);
+                    setSelectedPurchase(purchase);
                   }}
-                  className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[38px] px-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1"
                 >
-                  <PackageCheck className="w-3.5 h-3.5" />
-                  Recibir en {normalizeWarehouseLabel(purchase.warehouseName)}
+                  <Eye className="w-3.5 h-3.5" /> Ver
                 </button>
-              )}
+                {onUpdatePurchase && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditModal(purchase);
+                    }}
+                    className="flex-1 min-h-[38px] px-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Editar
+                  </button>
+                )}
+                {onDeletePurchase && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteClick(purchase);
+                    }}
+                    className="min-h-[38px] px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1"
+                    title="Eliminar compra"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           ))
         )}
@@ -521,7 +721,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">ID</th>
-                <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Fecha</th>
+                <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Fechas (Reg. / Fact.)</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest text-center">Número</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest">Proveedor</th>
                 <th className="px-4 py-2 text-[10px] font-black text-blue-700 uppercase tracking-widest">Almacén</th>
@@ -542,9 +742,14 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   <tr key={purchase.id} className="hover:bg-slate-50/50 transition-all group">
                     <td className="px-4 py-2.5 text-[10px] text-center text-slate-600">{purchase.id}</td>
                     <td className="px-4 py-2.5 text-center">
-                      <span className="text-[10px] font-black text-slate-500 uppercase">
-                        {purchase.registrationDate}
-                      </span>
+                      <div className="flex flex-col items-center leading-tight">
+                        <span className="text-[10px] font-black text-slate-700">
+                          Reg: {purchase.registrationDate}
+                        </span>
+                        <span className="text-[9px] font-bold text-slate-400">
+                          Fact: {purchase.invoiceDate || purchase.registrationDate}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-4 py-2.5 text-[10px] font-bold text-slate-700 text-center">{purchase.invoiceNumber}</td>
                     <td className="px-4 py-2.5">
@@ -559,15 +764,15 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       {renderWarehouseBadge(purchase.warehouseName)}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <span className="text-[11px] text-blue-800 font-black font-mono">
-                        {currencySymbol} {purchase.total.toLocaleString()}
+                      <span className="text-[11px] text-blue-800 font-black font-mono tabular-nums">
+                        {currencySymbol} {formatMoney(purchase.total)}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-center">
                       {renderStatusBadge(purchase.status)}
                     </td>
                     <td className="px-4 py-2.5">
-                      <div className="flex items-center justify-center gap-1.5">
+                      <div className="flex items-center justify-center gap-1">
                         {purchase.status === 'Pendiente' && onUpdateStatus && (
                           <button
                             type="button"
@@ -581,11 +786,31 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => setSelectedPurchase(purchase)}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                           title="Ver detalle de compra"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
+                        {onUpdatePurchase && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(purchase)}
+                            className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
+                            title="Editar compra"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {onDeletePurchase && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(purchase)}
+                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                            title="Eliminar compra"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -596,15 +821,15 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
         </div>
       </div>
 
-      {/* Register Purchase Modal */}
+      {/* Register / Edit Purchase Modal */}
       <AnimatePresence>
-        {isAddingNew && (
+        {isFormOpen && (
           <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsAddingNew(false)}
+              onClick={closeFormModal}
               className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
             />
             <motion.div
@@ -613,19 +838,23 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               className="bg-white w-full max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-4 sm:p-6 bg-blue-600 text-white flex justify-between items-center gap-2 shrink-0">
+              <div className={`p-4 sm:p-6 ${editingPurchaseId ? 'bg-indigo-600' : 'bg-blue-600'} text-white flex justify-between items-center gap-2 shrink-0`}>
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 sm:w-10 sm:h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
-                    <Plus className="w-5 h-5 sm:w-6 sm:h-6" />
+                    {editingPurchaseId ? <Pencil className="w-5 h-5" /> : <Plus className="w-5 h-5 sm:w-6 sm:h-6" />}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-base sm:text-xl font-black truncate">Registrar Nueva Compra</h3>
+                    <h3 className="text-base sm:text-xl font-black truncate">
+                      {editingPurchaseId ? `Editar Compra #${newPurchase.invoiceNumber || ''}` : 'Registrar Nueva Compra'}
+                    </h3>
                     <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 truncate">
-                      Elige si el ingreso va a Almacén Sucursal 1 o Almacén Sucursal 2
+                      {editingPurchaseId
+                        ? 'Actualiza fechas, almacén, costos o ítems (ajusta stock automáticamente)'
+                        : 'Elige si el ingreso va a Almacén Sucursal 1 o Almacén Sucursal 2'}
                     </p>
                   </div>
                 </div>
-                <button onClick={() => setIsAddingNew(false)} className="p-2 hover:bg-white/10 rounded-full transition-all">
+                <button onClick={closeFormModal} className="p-2 hover:bg-white/10 rounded-full transition-all">
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -668,6 +897,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   </div>
                 </div>
 
+                {/* Supplier, Invoice Number, Status */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="space-y-1 md:col-span-2">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Proveedor *</label>
@@ -699,7 +929,34 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     >
                       <option value="Completado">Completado (Suma stock ahora)</option>
                       <option value="Pendiente">Pendiente (Por recibir)</option>
+                      {editingPurchaseId && <option value="Cancelado">Cancelado</option>}
                     </select>
+                  </div>
+                </div>
+
+                {/* Dual Dates: Fecha de Registro + Fecha de Emisión de Factura */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-blue-50/60 border border-blue-100 rounded-2xl p-3.5">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black text-blue-800 uppercase tracking-widest ml-1 flex items-center gap-1.5">
+                      <Calendar className="w-3 h-3" /> Fecha de Registro de Compra *
+                    </label>
+                    <input
+                      type="date"
+                      value={toInputDateValue(newPurchase.registrationDate)}
+                      onChange={e => setNewPurchase({ ...newPurchase, registrationDate: e.target.value })}
+                      className="w-full px-4 py-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black text-blue-800 uppercase tracking-widest ml-1 flex items-center gap-1.5">
+                      <FileText className="w-3 h-3" /> Fecha de Emisión de Factura *
+                    </label>
+                    <input
+                      type="date"
+                      value={toInputDateValue(newPurchase.invoiceDate)}
+                      onChange={e => setNewPurchase({ ...newPurchase, invoiceDate: e.target.value })}
+                      className="w-full px-4 py-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
                   </div>
                 </div>
 
@@ -710,21 +967,33 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm">
                       <button
                         type="button"
-                        onClick={() => setNewItem({ ...newItem, isUnitPurchase: false })}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-black transition-all ${
+                        onClick={() => {
+                          const suggested = selectedMedForItem
+                            ? (selectedMedForItem.costPriceUnit || selectedMedForItem.costPriceBox || '')
+                            : newItem.costPrice;
+                          setNewItem({ ...newItem, isUnitPurchase: true, costPrice: suggested });
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all ${
+                          newItem.isUnitPurchase ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        🧪 Solo Unidades
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedMedForItem?.isUnitOnly || selectedMedForItem?.unitsPerBox === 1) return;
+                          const suggested = selectedMedForItem
+                            ? (selectedMedForItem.costPriceBox || '')
+                            : newItem.costPrice;
+                          setNewItem({ ...newItem, isUnitPurchase: false, costPrice: suggested });
+                        }}
+                        disabled={Boolean(selectedMedForItem?.isUnitOnly || selectedMedForItem?.unitsPerBox === 1)}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all disabled:opacity-40 ${
                           !newItem.isUnitPurchase ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                         }`}
                       >
                         📦 Compra por Cajas
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNewItem({ ...newItem, isUnitPurchase: true })}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-black transition-all ${
-                          newItem.isUnitPurchase ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        🧪 Solo Unidades (Ej: Jarabe / Sueltas)
                       </button>
                     </div>
                   </div>
@@ -736,12 +1005,16 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         onChange={e => {
                           const medId = e.target.value;
                           const med = medications.find(m => m.id === medId);
-                          const isUnit = Boolean(med?.isUnitOnly || med?.unitsPerBox === 1);
+                          const forcedUnit = Boolean(med?.isUnitOnly || med?.unitsPerBox === 1);
+                          const useUnit = forcedUnit ? true : newItem.isUnitPurchase;
+                          const rawCost = useUnit
+                            ? (med?.costPriceUnit || med?.costPriceBox || 0)
+                            : (med?.costPriceBox || 0);
                           setNewItem({
                             ...newItem,
                             medicationId: medId,
-                            isUnitPurchase: isUnit,
-                            costPrice: isUnit ? (med?.costPriceUnit || med?.costPriceBox || 0) : (med?.costPriceBox || 0)
+                            isUnitPurchase: useUnit,
+                            costPrice: rawCost > 0 ? rawCost : ''
                           });
                         }}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
@@ -758,11 +1031,12 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
                         {newItem.isUnitPurchase ? 'Cantidad (Unidades)' : 'Cantidad (Cajas)'}
                       </label>
-                      <input
-                        type="number"
-                        min="1"
+                      <DecimalInput
                         value={newItem.quantity}
-                        onChange={e => setNewItem({ ...newItem, quantity: parseInt(e.target.value) || 0 })}
+                        onChangeValue={val => setNewItem({ ...newItem, quantity: val })}
+                        allowDecimal={false}
+                        min={0}
+                        placeholder="Ej: 10"
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
                       />
                     </div>
@@ -770,12 +1044,12 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
                         {newItem.isUnitPurchase ? 'Costo por Unidad' : 'Costo por Caja'}
                       </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.1"
+                      <DecimalInput
                         value={newItem.costPrice}
-                        onChange={e => setNewItem({ ...newItem, costPrice: parseFloat(e.target.value) || 0 })}
+                        onChangeValue={val => setNewItem({ ...newItem, costPrice: val })}
+                        allowDecimal={true}
+                        min={0}
+                        placeholder="Ej: 1.50"
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
                       />
                     </div>
@@ -845,13 +1119,35 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         <tr key={idx}>
                           <td className="px-4 py-3 text-xs">{item.medicationName}</td>
                           <td className="px-4 py-3 text-xs text-center">
-                            {item.quantity} {item.isUnitPurchase ? 'uds' : 'cajas'}
+                            <div className="inline-flex items-center gap-1">
+                              <DecimalInput
+                                value={item.quantity === 0 ? '' : item.quantity}
+                                onChangeValue={val => handleUpdateDraftItemField(idx, 'quantity', val)}
+                                allowDecimal={false}
+                                min={0}
+                                className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
+                              />
+                              <span className="text-[10px] text-slate-500">{item.isUnitPurchase ? 'uds' : 'cajas'}</span>
+                            </div>
                           </td>
-                          <td className="px-4 py-3 text-xs text-right">{currencySymbol} {item.costPrice}</td>
+                          <td className="px-4 py-3 text-xs text-right">
+                            <div className="inline-flex items-center gap-1 justify-end">
+                              <span className="text-[10px] text-slate-400">{currencySymbol}</span>
+                              <DecimalInput
+                                value={item.costPrice === 0 ? '' : item.costPrice}
+                                onChangeValue={val => handleUpdateDraftItemField(idx, 'costPrice', val)}
+                                allowDecimal={true}
+                                min={0}
+                                className="w-20 px-2 py-1 text-right bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
+                              />
+                            </div>
+                          </td>
                           <td className="px-4 py-3 text-[10px] text-slate-500">
                             {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
                           </td>
-                          <td className="px-4 py-3 text-xs text-right text-blue-600">{currencySymbol} {item.subtotal}</td>
+                          <td className="px-4 py-3 text-xs text-right text-blue-600 font-mono tabular-nums">
+                            {currencySymbol} {formatMoney(item.subtotal)}
+                          </td>
                           <td className="px-4 py-3 text-center">
                             <button type="button" onClick={() => handleRemoveItem(idx)} className="text-rose-500 hover:scale-110 transition-all">
                               <Trash2 className="w-4 h-4" />
@@ -875,14 +1171,16 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       Destino: {normalizeWarehouseLabel(newPurchase.warehouseName)} · Estado: {newPurchase.status}
                     </span>
                   </div>
-                  <span className="text-xl font-black text-blue-600">{currencySymbol} {(newPurchase.total || 0).toLocaleString()}</span>
+                  <span className="text-xl font-black text-blue-600 font-mono tabular-nums">
+                    {currencySymbol} {formatMoney(newPurchase.total)}
+                  </span>
                 </div>
               </div>
 
               <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 mt-auto shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsAddingNew(false)}
+                  onClick={closeFormModal}
                   className="min-h-[44px] px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 bg-slate-200/70 sm:bg-transparent hover:bg-slate-200 transition-all"
                 >
                   Cancelar
@@ -890,9 +1188,9 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 <button
                   type="button"
                   onClick={handleSubmitPurchase}
-                  className="min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+                  className={`min-h-[44px] ${editingPurchaseId ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20'} text-white px-8 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg active:scale-95`}
                 >
-                  Guardar Compra
+                  {editingPurchaseId ? 'Actualizar Compra' : 'Guardar Compra'}
                 </button>
               </div>
             </motion.div>
@@ -941,7 +1239,11 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     </div>
                     <div>
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">FECHA DE REGISTRO</p>
-                      <p className="text-sm font-black text-slate-800">{selectedPurchase.timestamp.split('T')[0]}</p>
+                      <p className="text-sm font-black text-slate-800">{selectedPurchase.registrationDate}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">FECHA DE EMISIÓN DE FACTURA</p>
+                      <p className="text-sm font-black text-slate-800">{selectedPurchase.invoiceDate || selectedPurchase.registrationDate}</p>
                     </div>
                   </div>
                   <div className="space-y-4">
@@ -968,11 +1270,13 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                           <div>
                             <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
                             <p className="text-[10px] text-slate-400 font-bold">
-                              Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} | Lote: {item.lotNumber}
+                              Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} · Costo: {currencySymbol} {formatMoney(item.costPrice)} | Lote: {item.lotNumber}
                             </p>
                           </div>
                         </div>
-                        <p className="text-xs font-black text-blue-600">{currencySymbol} {item.subtotal}</p>
+                        <p className="text-xs font-black text-blue-600 font-mono tabular-nums">
+                          {currencySymbol} {formatMoney(item.subtotal)}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -980,30 +1284,52 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
 
                 <div className="pt-6 border-t border-slate-100 flex justify-between items-center">
                   <span className="text-xs font-black text-slate-400 uppercase tracking-widest">TOTAL DE COMPRA</span>
-                  <span className="text-2xl font-black text-blue-600 italic tracking-tighter">
-                    {currencySymbol} {selectedPurchase.total.toLocaleString()}
+                  <span className="text-2xl font-black text-blue-600 italic tracking-tighter font-mono tabular-nums">
+                    {currencySymbol} {formatMoney(selectedPurchase.total)}
                   </span>
                 </div>
               </div>
 
-              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:justify-end gap-2.5 shrink-0">
-                {selectedPurchase.status === 'Pendiente' && onUpdateStatus && (
+              <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:justify-between gap-2.5 shrink-0">
+                <div className="flex flex-wrap gap-2">
+                  {onUpdatePurchase && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(selectedPurchase)}
+                      className="min-h-[44px] px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Editar
+                    </button>
+                  )}
+                  {onDeletePurchase && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteClick(selectedPurchase)}
+                      className="min-h-[44px] px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  {selectedPurchase.status === 'Pendiente' && onUpdateStatus && (
+                    <button
+                      type="button"
+                      onClick={() => handleReceivePendingPurchase(selectedPurchase)}
+                      className="min-h-[44px] px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <PackageCheck className="w-4 h-4" />
+                      Recibir en Almacén
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => handleReceivePendingPurchase(selectedPurchase)}
-                    className="min-h-[44px] px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
+                    onClick={() => setSelectedPurchase(null)}
+                    className="min-h-[44px] px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
                   >
-                    <PackageCheck className="w-4 h-4" />
-                    Recibir en Almacén
+                    Cerrar Detalle
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSelectedPurchase(null)}
-                  className="min-h-[44px] px-8 py-3 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-800/20 active:scale-95"
-                >
-                  Cerrar Detalle
-                </button>
+                </div>
               </div>
             </motion.div>
           </div>

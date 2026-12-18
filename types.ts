@@ -41,6 +41,7 @@ export interface User {
   email?: string;
   originalRole?: UserRole;
   assignedRegister?: CashRegisterId;
+  assignedBranch?: string;
 }
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, UserPermissions> = {
@@ -191,6 +192,7 @@ export interface SaleRecord {
   userId: string;
   cashierName?: string;
   cashRegister?: CashRegisterId;
+  branchName?: string;
   paymentMethod: PaymentMethod;
   status?: SaleStatus; // 'COMPLETED' o 'ANULADA'
   cancelledAt?: string;
@@ -254,6 +256,7 @@ export interface Purchase {
   status: PurchaseStatus;
   items: PurchaseItem[];
   registrationDate: string;
+  invoiceDate?: string;
 }
 
 declare global {

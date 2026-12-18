@@ -33,6 +33,7 @@ import {
 } from '@/services/commonMeds';
 import { generateVademecumMedications, VADEMECUM_RAW_CATALOG } from '@/services/vademecumData';
 import ExcelImportModal from '@/components/modals/ExcelImportModal';
+import DecimalInput from '@/components/ui/DecimalInput';
 import {
   parseExcelFileToRawSheets,
   isFullTemplateSheet,
@@ -1831,13 +1832,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                     {quickIsUnitOnly ? 'Costo Ud' : 'Costo Caja'} ({currencySymbol})
                   </label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <DecimalInput
+                    min={0}
                     placeholder="0.00"
                     value={quickCostPriceBox}
-                    onChange={(e) => {
-                      const cost = e.target.value === '' ? '' : parseFloat(e.target.value);
+                    onChangeValue={(cost) => {
                       setQuickCostPriceBox(cost);
                       if (typeof cost === 'number') {
                         const pctBox = typeof quickProfitPercent === 'number' ? quickProfitPercent : 50;
@@ -1860,13 +1859,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     {quickIsUnitOnly ? '% Gan. Ud' : '% Gan. Caja'}
                   </label>
                   <div className="relative">
-                    <input
-                      type="number"
-                      step="1"
+                    <DecimalInput
+                      min={-100}
                       placeholder="50"
                       value={quickProfitPercent}
-                      onChange={(e) => {
-                        const pct = e.target.value === '' ? '' : parseFloat(e.target.value);
+                      onChangeValue={(pct) => {
                         setQuickProfitPercent(pct);
                         if (typeof pct === 'number' && typeof quickCostPriceBox === 'number') {
                           const newPriceBox = parseFloat((quickCostPriceBox * (1 + pct / 100)).toFixed(2));
@@ -1891,13 +1888,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   <label className="text-[10px] font-black text-emerald-800 uppercase tracking-wider block mb-1">
                     {quickIsUnitOnly ? 'Precio Ud' : 'Precio Caja'} ({currencySymbol})
                   </label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <DecimalInput
+                    min={0}
                     placeholder="P. Venta"
                     value={quickPriceBox}
-                    onChange={(e) => {
-                      const p = e.target.value === '' ? '' : parseFloat(e.target.value);
+                    onChangeValue={(p) => {
                       setQuickPriceBox(p);
                       if (typeof p === 'number' && typeof quickCostPriceBox === 'number' && quickCostPriceBox > 0) {
                         const newPct = parseFloat((((p - quickCostPriceBox) / quickCostPriceBox) * 100).toFixed(1));
@@ -1920,12 +1915,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                     {quickIsUnitOnly ? 'Unidades' : 'Cajas'}
                   </label>
-                  <input
-                    type="number"
-                    min="1"
+                  <DecimalInput
+                    allowDecimal={false}
+                    min={0}
                     placeholder={quickIsUnitOnly ? "Unidades" : "Cajas"}
                     value={quickBoxes}
-                    onChange={(e) => setQuickBoxes(e.target.value === '' ? '' : parseInt(e.target.value))}
+                    onChangeValue={(val) => setQuickBoxes(val)}
                     className={`w-full px-2 py-2 bg-white border rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 shadow-sm text-center ${
                       quickIsUnitOnly ? 'border-blue-400 focus:ring-blue-500' : 'border-slate-300 focus:ring-emerald-500'
                     }`}
@@ -1971,14 +1966,13 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     <>
                       <div className="flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-slate-500">Uds/Caja:</span>
-                        <input
-                          type="number"
-                          min="1"
+                        <DecimalInput
+                          allowDecimal={false}
+                          min={0}
                           value={quickUnitsPerBox}
-                          onChange={(e) => {
-                            const u = parseInt(e.target.value) || 1;
+                          onChangeValue={(u) => {
                             setQuickUnitsPerBox(u);
-                            if (typeof quickCostPriceBox === 'number') {
+                            if (typeof u === 'number' && u > 0 && typeof quickCostPriceBox === 'number') {
                               const costUd = quickCostPriceBox / u;
                               const pctUd = typeof quickProfitUnitPercent === 'number' ? quickProfitUnitPercent : 50;
                               setQuickPriceUnit(parseFloat((costUd * (1 + pctUd / 100)).toFixed(2)));
@@ -1990,12 +1984,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       <div className="flex items-center justify-between gap-1 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-emerald-700">% Gan. Ud:</span>
                         <div className="flex items-center gap-0.5">
-                          <input
-                            type="number"
-                            step="1"
+                          <DecimalInput
+                            min={-100}
                             value={quickProfitUnitPercent}
-                            onChange={(e) => {
-                              const pctUd = e.target.value === '' ? '' : parseFloat(e.target.value);
+                            onChangeValue={(pctUd) => {
                               setQuickProfitUnitPercent(pctUd);
                               if (typeof pctUd === 'number' && typeof quickCostPriceBox === 'number') {
                                 const costUd = quickCostPriceBox / (quickUnitsPerBox || 20);
@@ -2009,12 +2001,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-blue-50 border border-blue-300 rounded-lg px-2 py-1">
                         <span className="text-[10px] font-bold text-blue-800">Precio Unidad ({currencySymbol}):</span>
-                        <input
-                          type="number"
-                          step="0.1"
+                        <DecimalInput
+                          min={0}
                           value={quickPriceUnit}
-                          onChange={(e) => {
-                            const pu = e.target.value === '' ? '' : parseFloat(e.target.value);
+                          onChangeValue={(pu) => {
                             setQuickPriceUnit(pu);
                             if (typeof pu === 'number' && typeof quickCostPriceBox === 'number' && quickCostPriceBox > 0) {
                               const costUd = quickCostPriceBox / (quickUnitsPerBox || 20);
@@ -2032,11 +2022,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     <span className="text-[10px] font-black text-orange-800">
                       ⚠️ Mín ({quickIsUnitOnly ? 'Uds' : 'Caj'}):
                     </span>
-                    <input
-                      type="number"
-                      min="0"
+                    <DecimalInput
+                      allowDecimal={false}
+                      min={0}
                       value={quickMinStock}
-                      onChange={(e) => setQuickMinStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0))}
+                      onChangeValue={(val) => setQuickMinStock(val)}
                       className="w-11 text-[11px] font-black text-orange-900 bg-transparent outline-none text-center"
                     />
                   </div>
@@ -2044,11 +2034,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     <span className="text-[10px] font-bold text-slate-500">
                       Máx ({quickIsUnitOnly ? 'Uds' : 'Caj'}):
                     </span>
-                    <input
-                      type="number"
-                      min="0"
+                    <DecimalInput
+                      allowDecimal={false}
+                      min={0}
                       value={quickMaxStock}
-                      onChange={(e) => setQuickMaxStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0))}
+                      onChangeValue={(val) => setQuickMaxStock(val)}
                       className="w-11 text-[11px] font-black text-slate-700 bg-transparent outline-none text-center"
                     />
                   </div>
@@ -2799,13 +2789,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 ¿Cuántas Unidades Compraste? *
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  min="0"
+                                <DecimalInput
+                                  allowDecimal={false}
+                                  min={0}
                                   required
                                   value={formData.stockUnits !== undefined && formData.stockUnits !== null ? formData.stockUnits : (formData.stockBoxes !== undefined && formData.stockBoxes !== null ? formData.stockBoxes : '')}
-                                  onChange={(e) => {
-                                    const unitsQty = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                  onChangeValue={(unitsQty) => {
                                     setFormData({
                                       ...formData,
                                       unitsPerBox: 1,
@@ -2827,13 +2816,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 ⚠️ Stock Mínimo (Alarma Uds) *
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  min="0"
+                                <DecimalInput
+                                  allowDecimal={false}
+                                  min={0}
                                   required
                                   value={formData.minStock !== undefined && formData.minStock !== null ? formData.minStock : ''}
-                                  onChange={(e) => {
-                                    const minVal = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                  onChangeValue={(minVal) => {
                                     setFormData({
                                       ...formData,
                                       minStock: minVal
@@ -2853,12 +2841,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 Stock Máximo (Unidades)
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  min="0"
+                                <DecimalInput
+                                  allowDecimal={false}
+                                  min={0}
                                   value={formData.maxStock !== undefined && formData.maxStock !== null ? formData.maxStock : ''}
-                                  onChange={(e) => {
-                                    const maxVal = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                  onChangeValue={(maxVal) => {
                                     setFormData({
                                       ...formData,
                                       maxStock: maxVal
@@ -2887,15 +2874,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 Costo Compra x 1 Unidad ({currencySymbol}) *
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  step="0.1"
-                                  min="0"
+                                <DecimalInput
+                                  min={0}
                                   placeholder="0.00"
                                   required
                                   value={formData.costPriceBox !== undefined && formData.costPriceBox !== null ? formData.costPriceBox : ''}
-                                  onChange={(e) => {
-                                    const cost = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                  onChangeValue={(cost) => {
                                     const profit = typeof formData.profitMarginPercent === 'number' ? formData.profitMarginPercent : 40;
                                     const newPrice = typeof cost === 'number' ? parseFloat((cost * (1 + profit / 100)).toFixed(2)) : '';
                                     setFormData({
@@ -2919,13 +2903,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 % Ganancia Deseada
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  step="1"
+                                <DecimalInput
+                                  min={-100}
                                   placeholder="40"
                                   value={formData.profitMarginPercent !== undefined && formData.profitMarginPercent !== null ? formData.profitMarginPercent : ''}
-                                  onChange={(e) => {
-                                    const profit = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                  onChangeValue={(profit) => {
                                     const cost = typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0;
                                     const newPrice = (typeof profit === 'number' && cost > 0) ? parseFloat((cost * (1 + profit / 100)).toFixed(2)) : formData.priceBox;
                                     setFormData({
@@ -2947,14 +2929,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                 Precio Venta x 1 Unidad ({currencySymbol}) *
                               </label>
                               <div className="relative">
-                                <input
-                                  type="number"
-                                  step="0.5"
-                                  min="0"
+                                <DecimalInput
+                                  min={0}
                                   required
                                   value={formData.priceBox !== undefined && formData.priceBox !== null ? formData.priceBox : ''}
-                                  onChange={(e) => {
-                                    const pu = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                  onChangeValue={(pu) => {
                                     const cost = typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0;
                                     const newProfit = (typeof pu === 'number' && cost > 0) ? parseFloat((((pu - cost) / cost) * 100).toFixed(1)) : 0;
                                     setFormData({
@@ -2987,13 +2966,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                                 Cajas que Ingresan *
                               </label>
-                              <input
-                                type="number"
-                                min="0"
+                              <DecimalInput
+                                allowDecimal={false}
+                                min={0}
                                 required
                                 value={formData.stockBoxes !== undefined && formData.stockBoxes !== null ? formData.stockBoxes : ''}
-                                onChange={(e) => {
-                                  const boxes = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                onChangeValue={(boxes) => {
                                   const units = typeof formData.unitsPerBox === 'number' ? formData.unitsPerBox : 20;
                                   setFormData({
                                     ...formData,
@@ -3010,12 +2988,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                                 Unidades por Caja *
                               </label>
-                              <input
-                                type="number"
-                                min="1"
+                              <DecimalInput
+                                allowDecimal={false}
+                                min={0}
                                 value={formData.unitsPerBox !== undefined && formData.unitsPerBox !== null ? formData.unitsPerBox : ''}
-                                onChange={(e) => {
-                                  const units = e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value) || 1);
+                                onChangeValue={(units) => {
                                   const boxes = typeof formData.stockBoxes === 'number' ? formData.stockBoxes : 0;
                                   const costBox = typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0;
                                   const newCostUnit = typeof units === 'number' && units > 0 ? parseFloat((costBox / units).toFixed(2)) : '';
@@ -3038,13 +3015,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               <label className="text-[10px] font-black text-orange-700 uppercase tracking-wider block mb-1">
                                 ⚠️ Stock Mínimo (Cajas) *
                               </label>
-                              <input
-                                type="number"
-                                min="0"
+                              <DecimalInput
+                                allowDecimal={false}
+                                min={0}
                                 required
                                 value={formData.minStock !== undefined && formData.minStock !== null ? formData.minStock : ''}
-                                onChange={(e) => {
-                                  const minVal = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                onChangeValue={(minVal) => {
                                   setFormData({
                                     ...formData,
                                     minStock: minVal
@@ -3060,12 +3036,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                                 Stock Máximo (Cajas)
                               </label>
-                              <input
-                                type="number"
-                                min="0"
+                              <DecimalInput
+                                allowDecimal={false}
+                                min={0}
                                 value={formData.maxStock !== undefined && formData.maxStock !== null ? formData.maxStock : ''}
-                                onChange={(e) => {
-                                  const maxVal = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                                onChangeValue={(maxVal) => {
                                   setFormData({
                                     ...formData,
                                     maxStock: maxVal
@@ -3101,19 +3076,16 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   Costo Compra x Caja ({currencySymbol}) *
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                  <DecimalInput
+                                    min={0}
                                     placeholder="0.00"
                                     required
                                     value={formData.costPriceBox !== undefined && formData.costPriceBox !== null ? formData.costPriceBox : ''}
-                                    onChange={(e) => {
-                                      const cost = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(cost) => {
                                       const units = typeof formData.unitsPerBox === 'number' ? formData.unitsPerBox : 20;
                                       const profitBox = typeof formData.profitMarginPercent === 'number' ? formData.profitMarginPercent : 50;
                                       const profitUnit = typeof formData.profitMarginUnitPercent === 'number' ? formData.profitMarginUnitPercent : profitBox;
-                                      const newCostUnit = typeof cost === 'number' ? parseFloat((cost / units).toFixed(2)) : '';
+                                      const newCostUnit = typeof cost === 'number' && units > 0 ? parseFloat((cost / units).toFixed(2)) : '';
                                       const newPriceBox = typeof cost === 'number' ? parseFloat((cost * (1 + profitBox / 100)).toFixed(2)) : '';
                                       const newPriceUnit = typeof newCostUnit === 'number' ? parseFloat((newCostUnit * (1 + profitUnit / 100)).toFixed(2)) : '';
                                       setFormData({
@@ -3138,14 +3110,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   % Ganancia x Caja *
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.5"
+                                  <DecimalInput
+                                    min={-100}
                                     placeholder="50"
                                     required
                                     value={formData.profitMarginPercent !== undefined && formData.profitMarginPercent !== null ? formData.profitMarginPercent : ''}
-                                    onChange={(e) => {
-                                      const profit = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(profit) => {
                                       const cost = typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0;
                                       const newPriceBox = (typeof profit === 'number' && cost > 0) ? parseFloat((cost * (1 + profit / 100)).toFixed(2)) : formData.priceBox;
                                       setFormData({
@@ -3166,14 +3136,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   Precio Venta x Caja ({currencySymbol}) *
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
+                                  <DecimalInput
+                                    min={0}
                                     required
                                     value={formData.priceBox !== undefined && formData.priceBox !== null ? formData.priceBox : ''}
-                                    onChange={(e) => {
-                                      const priceBox = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(priceBox) => {
                                       const cost = typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0;
                                       const newProfit = (typeof priceBox === 'number' && cost > 0) ? parseFloat((((priceBox - cost) / cost) * 100).toFixed(1)) : 0;
                                       setFormData({
@@ -3209,13 +3176,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   Costo Compra x 1 Unidad ({currencySymbol})
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.05"
-                                    min="0"
+                                  <DecimalInput
+                                    min={0}
                                     value={formData.costPriceUnit !== undefined && formData.costPriceUnit !== null ? formData.costPriceUnit : ''}
-                                    onChange={(e) => {
-                                      const costUnit = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(costUnit) => {
                                       const units = typeof formData.unitsPerBox === 'number' ? formData.unitsPerBox : 20;
                                       const newCostBox = typeof costUnit === 'number' ? parseFloat((costUnit * units).toFixed(2)) : '';
                                       const profitBox = typeof formData.profitMarginPercent === 'number' ? formData.profitMarginPercent : 50;
@@ -3244,13 +3208,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   % Ganancia x Unidad *
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.5"
+                                  <DecimalInput
+                                    min={-100}
                                     placeholder="50"
                                     value={formData.profitMarginUnitPercent !== undefined && formData.profitMarginUnitPercent !== null ? formData.profitMarginUnitPercent : (formData.profitMarginPercent !== undefined && formData.profitMarginPercent !== null ? formData.profitMarginPercent : '')}
-                                    onChange={(e) => {
-                                      const profitUnit = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(profitUnit) => {
                                       const units = typeof formData.unitsPerBox === 'number' ? formData.unitsPerBox : 20;
                                       const costUnit = typeof formData.costPriceUnit === 'number' ? formData.costPriceUnit : ((typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0) / units);
                                       const newPriceUnit = (typeof profitUnit === 'number' && costUnit > 0) ? parseFloat((costUnit * (1 + profitUnit / 100)).toFixed(2)) : formData.priceUnit;
@@ -3272,13 +3234,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                                   Precio Venta x 1 Unidad ({currencySymbol}) *
                                 </label>
                                 <div className="relative">
-                                  <input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                  <DecimalInput
+                                    min={0}
                                     value={formData.priceUnit !== undefined && formData.priceUnit !== null ? formData.priceUnit : ''}
-                                    onChange={(e) => {
-                                      const pu = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                    onChangeValue={(pu) => {
                                       const units = typeof formData.unitsPerBox === 'number' ? formData.unitsPerBox : 20;
                                       const costUnit = typeof formData.costPriceUnit === 'number' ? formData.costPriceUnit : ((typeof formData.costPriceBox === 'number' ? formData.costPriceBox : 0) / units);
                                       const newProfitUnit = (typeof pu === 'number' && costUnit > 0) ? parseFloat((((pu - costUnit) / costUnit) * 100).toFixed(1)) : 0;
@@ -3897,11 +3856,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   <label className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-1">
                     {restockByUnit ? 'Unidades Nuevas a Ingresar:' : 'Cajas Nuevas a Ingresar:'}
                   </label>
-                  <input
-                    type="number"
-                    min="1"
+                  <DecimalInput
+                    allowDecimal={false}
+                    min={0}
                     value={restockBoxes !== undefined && restockBoxes !== null ? restockBoxes : ''}
-                    onChange={(e) => setRestockBoxes(e.target.value === '' ? '' : parseInt(e.target.value))}
+                    onChangeValue={(val) => setRestockBoxes(val)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
                     placeholder="1"
                   />
@@ -4203,19 +4162,33 @@ interface InputGroupProps {
   placeholder?: string;
 }
 
-const InputGroup: React.FC<InputGroupProps> = ({ label, value, onChange, type = "text", step, placeholder }) => (
-  <div className="flex flex-col gap-1">
-    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">{label}</label>
-    <input 
-      type={type} 
-      step={step}
-      min={type === "number" ? "0" : undefined}
-      value={value !== undefined && value !== null ? value : ''} 
-      placeholder={placeholder}
-      onChange={e => onChange(e.target.value)}
-      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-xs font-bold text-slate-700 transition-all placeholder:text-slate-300" 
-    />
-  </div>
-);
+const InputGroup: React.FC<InputGroupProps> = ({ label, value, onChange, type = "text", step, placeholder }) => {
+  const isNumber = type === 'number';
+  const allowDec = step ? step.includes('.') : false;
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">{label}</label>
+      {isNumber ? (
+        <DecimalInput
+          allowDecimal={allowDec}
+          min={label.includes('%') ? -100 : 0}
+          value={value !== undefined && value !== null && value !== '' ? Number(String(value).replace(',', '.')) : ''}
+          placeholder={placeholder}
+          onChangeValue={(val) => onChange(val === '' ? '' : String(val))}
+          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-xs font-bold text-slate-700 transition-all placeholder:text-slate-300"
+        />
+      ) : (
+        <input 
+          type={type} 
+          step={step}
+          value={value !== undefined && value !== null ? value : ''} 
+          placeholder={placeholder}
+          onChange={e => onChange(e.target.value)}
+          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-xs font-bold text-slate-700 transition-all placeholder:text-slate-300" 
+        />
+      )}
+    </div>
+  );
+};
 
 export default InventoryManager;

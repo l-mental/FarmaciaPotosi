@@ -7,7 +7,13 @@ import {
   Ban, RotateCcw, AlertTriangle, AlertCircle
 } from 'lucide-react';
 import { SaleRecord, PharmacyInfo, User as UserType, CashRegisterId } from '@/types';
-import { DEFAULT_PHARMACY_INFO, getRegisterBranch, CASH_REGISTERS } from '@/constants';
+import {
+  DEFAULT_PHARMACY_INFO,
+  getRegisterBranch,
+  getSaleBranch,
+  normalizeCashRegisterDisplay,
+  isBranch2Name
+} from '@/constants';
 import { generateBolivianInvoice, generate5x8Invoice, exportSingleInvoiceToExcel, exportInvoicesDetailedToExcel } from '@/lib/invoiceUtils';
 
 interface ReportsProps {
@@ -19,7 +25,14 @@ interface ReportsProps {
   onVoidSale?: (saleId: string, reason: string) => { success: boolean; message: string };
 }
 
-export type RegisterFilter = 'ALL' | 'Caja 1' | 'Caja 2' | 'Caja 3' | 'Caja 4' | 'SUCURSAL_1' | 'SUCURSAL_2';
+export type RegisterFilter =
+  | 'ALL'
+  | 'SUCURSAL_1'
+  | 'SUCURSAL_2'
+  | 'S1_CAJA_1'
+  | 'S1_CAJA_2'
+  | 'S2_CAJA_1'
+  | 'S2_CAJA_2';
 
 const Reports: React.FC<ReportsProps> = ({ 
   sales, 
@@ -57,7 +70,7 @@ const Reports: React.FC<ReportsProps> = ({
           <ul className="space-y-3 text-xs text-slate-600 font-bold">
             <li className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 bg-rose-500 rounded-full shrink-0" />
-              <span>Arqueo y Cierre comparativo de Cajas (1, 2, 3 y 4) por Sucursal</span>
+              <span>Arqueo y Cierre comparativo de Caja 1 y Caja 2 en Sucursal 1 y Sucursal 2</span>
             </li>
             <li className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 bg-rose-500 rounded-full shrink-0" />
@@ -84,15 +97,15 @@ const Reports: React.FC<ReportsProps> = ({
     if (selectedStatus === 'ACTIVE' && sale.status === 'ANULADA') return false;
     if (selectedStatus === 'ANULADA' && sale.status !== 'ANULADA') return false;
 
-    // Filter by Register
-    const saleRegister = sale.cashRegister || 'Caja 1';
-    if (selectedRegister === 'SUCURSAL_1') {
-      if (saleRegister !== 'Caja 1' && saleRegister !== 'Caja 2') return false;
-    } else if (selectedRegister === 'SUCURSAL_2') {
-      if (saleRegister !== 'Caja 3' && saleRegister !== 'Caja 4') return false;
-    } else if (selectedRegister !== 'ALL' && saleRegister !== selectedRegister) {
-      return false;
-    }
+    // Filter by Branch & Register (Caja 1 y Caja 2 en Sucursal 1; Caja 1 y Caja 2 en Sucursal 2)
+    const isSuc2 = isBranch2Name(getSaleBranch(sale));
+    const normCaja = normalizeCashRegisterDisplay(sale.cashRegister);
+    if (selectedRegister === 'SUCURSAL_1' && isSuc2) return false;
+    if (selectedRegister === 'SUCURSAL_2' && !isSuc2) return false;
+    if (selectedRegister === 'S1_CAJA_1' && (isSuc2 || normCaja !== 'Caja 1')) return false;
+    if (selectedRegister === 'S1_CAJA_2' && (isSuc2 || normCaja !== 'Caja 2')) return false;
+    if (selectedRegister === 'S2_CAJA_1' && (!isSuc2 || normCaja !== 'Caja 1')) return false;
+    if (selectedRegister === 'S2_CAJA_2' && (!isSuc2 || normCaja !== 'Caja 2')) return false;
 
     // Filter by Cashier
     if (selectedCashier !== 'ALL') {
@@ -123,21 +136,26 @@ const Reports: React.FC<ReportsProps> = ({
   const totalRevenue = activeFilteredSales.reduce((sum, s) => sum + s.total, 0);
   const totalVoidedRevenue = voidedFilteredSales.reduce((sum, s) => sum + s.total, 0);
 
-  // Helper function to calculate register metrics
-  const getRegisterMetrics = (regId: CashRegisterId) => {
-    const regSales = sales.filter(s => (s.cashRegister || 'Caja 1') === regId && s.status !== 'ANULADA');
+  // Helper function to calculate register metrics per branch
+  const getBranchRegisterMetrics = (branchNum: 1 | 2, caja: 'Caja 1' | 'Caja 2') => {
+    const matchingAll = sales.filter(s => {
+      const isSuc2 = isBranch2Name(getSaleBranch(s));
+      const normCaja = normalizeCashRegisterDisplay(s.cashRegister);
+      return (branchNum === 2 ? isSuc2 : !isSuc2) && normCaja === caja;
+    });
+    const regSales = matchingAll.filter(s => s.status !== 'ANULADA');
     const total = regSales.reduce((sum, s) => sum + s.total, 0);
     const cash = regSales.filter(s => s.paymentMethod === 'CASH').reduce((sum, s) => sum + s.total, 0);
     const qr = regSales.filter(s => s.paymentMethod === 'QR').reduce((sum, s) => sum + s.total, 0);
     const card = regSales.filter(s => s.paymentMethod === 'CARD').reduce((sum, s) => sum + s.total, 0);
-    const cashiers = Array.from(new Set(sales.filter(s => (s.cashRegister || 'Caja 1') === regId).map(s => s.cashierName || s.userId).filter(Boolean)));
+    const cashiers = Array.from(new Set(matchingAll.map(s => s.cashierName || s.userId).filter(Boolean)));
     return { sales: regSales, total, cash, qr, card, cashiers };
   };
 
-  const reg1 = getRegisterMetrics('Caja 1');
-  const reg2 = getRegisterMetrics('Caja 2');
-  const reg3 = getRegisterMetrics('Caja 3');
-  const reg4 = getRegisterMetrics('Caja 4');
+  const reg1 = getBranchRegisterMetrics(1, 'Caja 1');
+  const reg2 = getBranchRegisterMetrics(1, 'Caja 2');
+  const reg3 = getBranchRegisterMetrics(2, 'Caja 1');
+  const reg4 = getBranchRegisterMetrics(2, 'Caja 2');
 
   // Totales por Sucursal
   const sucursal1SalesCount = reg1.sales.length + reg2.sales.length;
@@ -237,23 +255,23 @@ const Reports: React.FC<ReportsProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-            {/* Caja 1 Card */}
-            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'Caja 1' ? 'border-emerald-500 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-200/90 shadow-sm'}`}>
+            {/* Sucursal 1 - Caja 1 Card */}
+            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'S1_CAJA_1' ? 'border-emerald-500 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-200/90 shadow-sm'}`}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">
                     <Store className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Punto de Cobro #1</span>
+                    <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Sucursal 1 · Cobro #1</span>
                     <h3 className="text-lg font-black text-slate-900">Caja 1</h3>
                   </div>
                 </div>
                 <button
-                  onClick={() => setSelectedRegister(selectedRegister === 'Caja 1' ? 'ALL' : 'Caja 1')}
-                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'Caja 1' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  onClick={() => setSelectedRegister(selectedRegister === 'S1_CAJA_1' ? 'ALL' : 'S1_CAJA_1')}
+                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'S1_CAJA_1' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                 >
-                  {selectedRegister === 'Caja 1' ? 'Filtrando Caja 1' : 'Filtrar Caja 1'}
+                  {selectedRegister === 'S1_CAJA_1' ? 'Filtrando Caja 1' : 'Filtrar Caja 1'}
                 </button>
               </div>
 
@@ -288,23 +306,23 @@ const Reports: React.FC<ReportsProps> = ({
               </div>
             </div>
 
-            {/* Caja 2 Card */}
-            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'Caja 2' ? 'border-blue-500 shadow-md ring-4 ring-blue-500/10' : 'border-slate-200/90 shadow-sm'}`}>
+            {/* Sucursal 1 - Caja 2 Card */}
+            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'S1_CAJA_2' ? 'border-blue-500 shadow-md ring-4 ring-blue-500/10' : 'border-slate-200/90 shadow-sm'}`}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
                     <Store className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Punto de Cobro #2</span>
+                    <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Sucursal 1 · Cobro #2</span>
                     <h3 className="text-lg font-black text-slate-900">Caja 2</h3>
                   </div>
                 </div>
                 <button
-                  onClick={() => setSelectedRegister(selectedRegister === 'Caja 2' ? 'ALL' : 'Caja 2')}
-                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'Caja 2' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  onClick={() => setSelectedRegister(selectedRegister === 'S1_CAJA_2' ? 'ALL' : 'S1_CAJA_2')}
+                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'S1_CAJA_2' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                 >
-                  {selectedRegister === 'Caja 2' ? 'Filtrando Caja 2' : 'Filtrar Caja 2'}
+                  {selectedRegister === 'S1_CAJA_2' ? 'Filtrando Caja 2' : 'Filtrar Caja 2'}
                 </button>
               </div>
 
@@ -350,7 +368,7 @@ const Reports: React.FC<ReportsProps> = ({
                 Sucursal 2 (Norte)
               </h3>
               <span className="text-[10px] font-black text-purple-800 bg-purple-100 px-2 py-0.5 rounded-full">
-                Cajas 3 y 4
+                Caja 1 y Caja 2
               </span>
             </div>
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
@@ -371,23 +389,23 @@ const Reports: React.FC<ReportsProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-            {/* Caja 3 Card */}
-            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'Caja 3' ? 'border-purple-500 shadow-md ring-4 ring-purple-500/10' : 'border-slate-200/90 shadow-sm'}`}>
+            {/* Sucursal 2 - Caja 1 Card */}
+            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'S2_CAJA_1' ? 'border-purple-500 shadow-md ring-4 ring-purple-500/10' : 'border-slate-200/90 shadow-sm'}`}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
                     <Store className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest">Punto de Cobro #3</span>
-                    <h3 className="text-lg font-black text-slate-900">Caja 3</h3>
+                    <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest">Sucursal 2 · Cobro #1</span>
+                    <h3 className="text-lg font-black text-slate-900">Caja 1</h3>
                   </div>
                 </div>
                 <button
-                  onClick={() => setSelectedRegister(selectedRegister === 'Caja 3' ? 'ALL' : 'Caja 3')}
-                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'Caja 3' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  onClick={() => setSelectedRegister(selectedRegister === 'S2_CAJA_1' ? 'ALL' : 'S2_CAJA_1')}
+                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'S2_CAJA_1' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                 >
-                  {selectedRegister === 'Caja 3' ? 'Filtrando Caja 3' : 'Filtrar Caja 3'}
+                  {selectedRegister === 'S2_CAJA_1' ? 'Filtrando Caja 1' : 'Filtrar Caja 1'}
                 </button>
               </div>
 
@@ -422,23 +440,23 @@ const Reports: React.FC<ReportsProps> = ({
               </div>
             </div>
 
-            {/* Caja 4 Card */}
-            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'Caja 4' ? 'border-amber-500 shadow-md ring-4 ring-amber-500/10' : 'border-slate-200/90 shadow-sm'}`}>
+            {/* Sucursal 2 - Caja 2 Card */}
+            <div className={`p-5 md:p-6 rounded-2xl border-2 transition-all relative overflow-hidden bg-white ${selectedRegister === 'S2_CAJA_2' ? 'border-amber-500 shadow-md ring-4 ring-amber-500/10' : 'border-slate-200/90 shadow-sm'}`}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl">
                     <Store className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Punto de Cobro #4</span>
-                    <h3 className="text-lg font-black text-slate-900">Caja 4</h3>
+                    <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Sucursal 2 · Cobro #2</span>
+                    <h3 className="text-lg font-black text-slate-900">Caja 2</h3>
                   </div>
                 </div>
                 <button
-                  onClick={() => setSelectedRegister(selectedRegister === 'Caja 4' ? 'ALL' : 'Caja 4')}
-                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'Caja 4' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  onClick={() => setSelectedRegister(selectedRegister === 'S2_CAJA_2' ? 'ALL' : 'S2_CAJA_2')}
+                  className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${selectedRegister === 'S2_CAJA_2' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                 >
-                  {selectedRegister === 'Caja 4' ? 'Filtrando Caja 4' : 'Filtrar Caja 4'}
+                  {selectedRegister === 'S2_CAJA_2' ? 'Filtrando Caja 2' : 'Filtrar Caja 2'}
                 </button>
               </div>
 
@@ -489,9 +507,12 @@ const Reports: React.FC<ReportsProps> = ({
               <p className="text-xs text-slate-400 font-semibold mt-0.5">
                 Mostrando {filteredSales.length} comprobantes {
                   selectedRegister === 'ALL' ? 'de todas las cajas y sucursales' : 
-                  selectedRegister === 'SUCURSAL_1' ? 'de Sucursal Central (Cajas 1 y 2)' :
-                  selectedRegister === 'SUCURSAL_2' ? 'de Sucursal 2 (Cajas 3 y 4)' :
-                  `emitidos por ${selectedRegister} (${getRegisterBranch(selectedRegister)})`
+                  selectedRegister === 'SUCURSAL_1' ? 'de Sucursal 1 (Cajas 1 y 2)' :
+                  selectedRegister === 'SUCURSAL_2' ? 'de Sucursal 2 (Cajas 1 y 2)' :
+                  selectedRegister === 'S1_CAJA_1' ? 'de Sucursal 1 · Caja 1' :
+                  selectedRegister === 'S1_CAJA_2' ? 'de Sucursal 1 · Caja 2' :
+                  selectedRegister === 'S2_CAJA_1' ? 'de Sucursal 2 · Caja 1' :
+                  'de Sucursal 2 · Caja 2'
                 }
               </p>
             </div>
@@ -501,51 +522,51 @@ const Reports: React.FC<ReportsProps> = ({
               <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm overflow-x-auto no-scrollbar max-w-full">
                 <button
                   onClick={() => setSelectedRegister('ALL')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all ${selectedRegister === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${selectedRegister === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Todas ({sales.length})
                 </button>
 
                 <button
                   onClick={() => setSelectedRegister('SUCURSAL_1')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all ${selectedRegister === 'SUCURSAL_1' ? 'bg-emerald-700 text-white' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}`}
-                  title="Filtrar Cajas 1 y 2"
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${selectedRegister === 'SUCURSAL_1' ? 'bg-emerald-700 text-white' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}`}
+                  title="Filtrar Sucursal 1 (Cajas 1 y 2)"
                 >
                   Sucursal 1 ({sucursal1SalesCount})
                 </button>
                 <button
-                  onClick={() => setSelectedRegister('Caja 1')}
-                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedRegister === 'Caja 1' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => setSelectedRegister('S1_CAJA_1')}
+                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedRegister === 'S1_CAJA_1' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Caja 1 ({reg1.sales.length})
                 </button>
                 <button
-                  onClick={() => setSelectedRegister('Caja 2')}
-                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedRegister === 'Caja 2' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => setSelectedRegister('S1_CAJA_2')}
+                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedRegister === 'S1_CAJA_2' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Caja 2 ({reg2.sales.length})
                 </button>
 
-                <span className="w-px h-4 bg-slate-300 mx-0.5" />
+                <span className="w-px h-4 bg-slate-300 mx-0.5 shrink-0" />
 
                 <button
                   onClick={() => setSelectedRegister('SUCURSAL_2')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all ${selectedRegister === 'SUCURSAL_2' ? 'bg-purple-700 text-white' : 'text-purple-700 bg-purple-50 hover:bg-purple-100'}`}
-                  title="Filtrar Cajas 3 y 4"
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${selectedRegister === 'SUCURSAL_2' ? 'bg-purple-700 text-white' : 'text-purple-700 bg-purple-50 hover:bg-purple-100'}`}
+                  title="Filtrar Sucursal 2 (Cajas 1 y 2)"
                 >
                   Sucursal 2 ({sucursal2SalesCount})
                 </button>
                 <button
-                  onClick={() => setSelectedRegister('Caja 3')}
-                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedRegister === 'Caja 3' ? 'bg-purple-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => setSelectedRegister('S2_CAJA_1')}
+                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedRegister === 'S2_CAJA_1' ? 'bg-purple-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
-                  Caja 3 ({reg3.sales.length})
+                  Caja 1 ({reg3.sales.length})
                 </button>
                 <button
-                  onClick={() => setSelectedRegister('Caja 4')}
-                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedRegister === 'Caja 4' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => setSelectedRegister('S2_CAJA_2')}
+                  className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedRegister === 'S2_CAJA_2' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
-                  Caja 4 ({reg4.sales.length})
+                  Caja 2 ({reg4.sales.length})
                 </button>
               </div>
 
@@ -642,7 +663,9 @@ const Reports: React.FC<ReportsProps> = ({
             </div>
           ) : (
             filteredSales.map((sale) => {
-              const caja = sale.cashRegister || 'Caja 1';
+              const caja = normalizeCashRegisterDisplay(sale.cashRegister);
+              const saleBranch = getSaleBranch(sale);
+              const isSuc2 = isBranch2Name(saleBranch);
               const isVoided = sale.status === 'ANULADA';
               return (
                 <div
@@ -659,12 +682,11 @@ const Reports: React.FC<ReportsProps> = ({
                           #{sale.id.replace(/\D/g, '').substring(0, 7) || sale.id}
                         </span>
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
-                          caja === 'Caja 1' ? 'bg-emerald-50 text-emerald-700' :
-                          caja === 'Caja 2' ? 'bg-blue-50 text-blue-700' :
-                          caja === 'Caja 3' ? 'bg-purple-50 text-purple-700' :
-                          'bg-amber-50 text-amber-700'
+                          isSuc2
+                            ? (caja === 'Caja 1' ? 'bg-purple-50 text-purple-700' : 'bg-amber-50 text-amber-700')
+                            : (caja === 'Caja 1' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700')
                         }`}>
-                          {caja}
+                          Suc. {isSuc2 ? 2 : 1} · {caja}
                         </span>
                         {isVoided && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-100 text-rose-700">
@@ -763,8 +785,9 @@ const Reports: React.FC<ReportsProps> = ({
                 </tr>
               ) : (
                 filteredSales.map(sale => {
-                  const caja = sale.cashRegister || 'Caja 1';
-                  const isCaja1 = caja === 'Caja 1';
+                  const caja = normalizeCashRegisterDisplay(sale.cashRegister);
+                  const saleBranch = getSaleBranch(sale);
+                  const isSuc2 = isBranch2Name(saleBranch);
                   const isVoided = sale.status === 'ANULADA';
 
                   return (
@@ -798,15 +821,14 @@ const Reports: React.FC<ReportsProps> = ({
                       <td className="px-4 py-3.5">
                         <div className="flex flex-col">
                           <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider w-fit ${
-                            caja === 'Caja 1' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            caja === 'Caja 2' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
-                            caja === 'Caja 3' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
-                            'bg-amber-50 text-amber-700 border border-amber-200'
+                            isSuc2
+                              ? (caja === 'Caja 1' ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-amber-50 text-amber-700 border border-amber-200')
+                              : (caja === 'Caja 1' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-blue-700 border border-blue-200')
                           }`}>
                             {caja}
                           </span>
                           <span className="text-[8px] font-bold text-slate-400 mt-0.5">
-                            {getRegisterBranch(caja).split('(')[0].trim()}
+                            {saleBranch.split('(')[0].trim()}
                           </span>
                         </div>
                       </td>
@@ -907,7 +929,7 @@ const Reports: React.FC<ReportsProps> = ({
                     {selectedSale.status === 'ANULADA' ? 'Comprobante ANULADO' : 'Detalle de Comprobante de Venta'}
                   </h2>
                   <p className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">
-                    {selectedSale.documentType === 'RECIBO' ? 'Recibo' : 'Factura'} • {selectedSale.cashRegister || 'Caja 1'} • ID: {selectedSale.id}
+                    {selectedSale.documentType === 'RECIBO' ? 'Recibo' : 'Factura'} • {getSaleBranch(selectedSale).split('(')[0].trim()} ({normalizeCashRegisterDisplay(selectedSale.cashRegister)}) • ID: {selectedSale.id}
                   </p>
                 </div>
               </div>
@@ -950,8 +972,10 @@ const Reports: React.FC<ReportsProps> = ({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Caja Asignada</p>
-                  <p className="font-black text-emerald-700">{selectedSale.cashRegister || 'Caja 1'}</p>
+                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Sucursal y Caja</p>
+                  <p className="font-black text-emerald-700">
+                    {getSaleBranch(selectedSale).split('(')[0].trim()} · {normalizeCashRegisterDisplay(selectedSale.cashRegister)}
+                  </p>
                 </div>
                 <div>
                   <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Cajero / Usuario</p>

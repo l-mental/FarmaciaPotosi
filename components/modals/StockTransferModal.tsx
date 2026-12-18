@@ -15,6 +15,7 @@ import {
   isBranch3Name,
   resolveWarehouseToBranchKey
 } from '@/constants';
+import DecimalInput from '@/components/ui/DecimalInput';
 
 const TRANSFER_WAREHOUSE_OPTIONS = [
   { value: BRANCH_1_KEY, label: `${WAREHOUSE_SUCURSAL_1} (Central)` },
@@ -490,12 +491,12 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
                 </div>
 
                 <div className="relative">
-                  <input
-                    type="number"
-                    min="1"
+                  <DecimalInput
+                    min={0}
+                    allowDecimal={false}
                     placeholder="Ej: 300"
                     value={quantity}
-                    onChange={(e) => setQuantity(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value) || 0))}
+                    onChangeValue={(val) => setQuantity(val)}
                     className="w-full px-4 py-2.5 bg-white border-2 border-slate-300 rounded-2xl text-base font-black text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
                     required
                   />

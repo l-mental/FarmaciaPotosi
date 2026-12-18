@@ -16,6 +16,8 @@ export interface SyncMessage {
     | 'MEDS_BATCH_ADDED' 
     | 'MED_DELETED' 
     | 'PURCHASE_REGISTERED' 
+    | 'PURCHASE_UPDATED'
+    | 'PURCHASE_DELETED'
     | 'CUSTOMER_ADDED' 
     | 'DISCOUNTS_UPDATED' 
     | 'PHARMACY_INFO_UPDATED'

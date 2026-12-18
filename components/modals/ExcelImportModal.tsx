@@ -22,6 +22,7 @@ import {
   buildMedicationsFromSimpleExcel,
   inferMedMetadataFromName
 } from '@/services/excelImportHelper';
+import DecimalInput, { parseLocaleNumber } from '@/components/ui/DecimalInput';
 
 interface ExcelImportModalProps {
   isOpen: boolean;
@@ -123,7 +124,8 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     }[] = [];
 
     const defStock = Math.max(0, parseInt(defaultStockInput, 10) || 0);
-    const defPrice = Math.max(0, parseFloat(defaultPriceInput) || 0);
+    const parsedDefPrice = parseLocaleNumber(defaultPriceInput);
+    const defPrice = typeof parsedDefPrice === 'number' ? Math.max(0, parsedDefPrice) : 0;
 
     for (const s of sheets) {
       for (let i = startIdx; i < s.rows.length; i++) {
@@ -209,7 +211,10 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         defaultStock: Math.max(0, parseInt(defaultStockInput, 10) || 0),
         defaultMinStock: Math.max(0, parseInt(defaultMinStockInput, 10) || 0),
         defaultMaxStock: 50,
-        defaultPrice: Math.max(0, parseFloat(defaultPriceInput) || 0),
+        defaultPrice: (() => {
+          const parsed = parseLocaleNumber(defaultPriceInput);
+          return typeof parsed === 'number' ? Math.max(0, parsed) : 0;
+        })(),
         defaultCost: 0,
         useVademecumMatch,
         targetBranch,
@@ -454,11 +459,11 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   Stock Inicial (Cajas/Unid.)
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min="0"
-                    value={defaultStockInput}
-                    onChange={(e) => setDefaultStockInput(e.target.value)}
+                  <DecimalInput
+                    allowDecimal={false}
+                    min={0}
+                    value={defaultStockInput === '' ? '' : Number(defaultStockInput)}
+                    onChangeValue={(val) => setDefaultStockInput(val === '' ? '' : String(val))}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                     placeholder="0"
                   />
@@ -492,11 +497,11 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                   Stock Mínimo (Alerta)
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={defaultMinStockInput}
-                  onChange={(e) => setDefaultMinStockInput(e.target.value)}
+                <DecimalInput
+                  allowDecimal={false}
+                  min={0}
+                  value={defaultMinStockInput === '' ? '' : Number(defaultMinStockInput)}
+                  onChangeValue={(val) => setDefaultMinStockInput(val === '' ? '' : String(val))}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                   placeholder="0"
                 />
@@ -506,12 +511,10 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                   Precio Base ({currencySymbol})
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={defaultPriceInput}
-                  onChange={(e) => setDefaultPriceInput(e.target.value)}
+                <DecimalInput
+                  min={0}
+                  value={defaultPriceInput === '' ? '' : parseLocaleNumber(defaultPriceInput)}
+                  onChangeValue={(val) => setDefaultPriceInput(val === '' ? '' : String(val))}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                   placeholder="0"
                 />

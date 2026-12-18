@@ -9,6 +9,7 @@ import { Currency, PharmacyInfo, InsurancePlan } from '@/types';
 import { SUPPORTED_CURRENCIES } from '@/constants';
 import { NotificationSettings } from '@/services/notificationService';
 import { SUPABASE_SETUP_SQL, getStoredSupabaseConfig } from '@/services/supabaseService';
+import DecimalInput from '@/components/ui/DecimalInput';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -461,13 +462,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </div>
                   <div className="sm:col-span-3 relative">
-                    <input 
-                      type="number"
-                      min="0"
-                      max="100"
+                    <DecimalInput
+                      min={0}
+                      max={100}
                       placeholder="%"
                       value={newDiscPercent}
-                      onChange={(e) => setNewDiscPercent(e.target.value === '' ? '' : Number(e.target.value))}
+                      onChangeValue={(val) => setNewDiscPercent(val)}
                       className="w-full text-xs font-bold px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 pr-6"
                     />
                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">%</span>

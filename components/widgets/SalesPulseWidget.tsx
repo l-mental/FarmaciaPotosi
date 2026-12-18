@@ -6,6 +6,7 @@ import {
   CheckCircle2, AlertOctagon, BarChart3, ChevronDown
 } from 'lucide-react';
 import { SaleRecord, PharmacyInfo } from '@/types';
+import { getSaleBranch, normalizeCashRegisterDisplay, isBranch2Name } from '@/constants';
 
 export type TimePeriod = 'DIA' | 'SEMANA' | 'MES' | 'BIMESTRE' | 'TRIMESTRE' | 'ANO';
 
@@ -64,11 +65,11 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
     const count = active.length;
     const avg = count > 0 ? rev / count : 0;
 
-    // Registers
-    const c1 = active.filter(s => (s.cashRegister || 'Caja 1') === 'Caja 1');
-    const c2 = active.filter(s => s.cashRegister === 'Caja 2');
-    const c3 = active.filter(s => s.cashRegister === 'Caja 3');
-    const c4 = active.filter(s => s.cashRegister === 'Caja 4');
+    // Registers grouped by Branch (Caja 1 and Caja 2 in Sucursal 1; Caja 1 and Caja 2 in Sucursal 2)
+    const s1c1 = active.filter(s => !isBranch2Name(getSaleBranch(s)) && normalizeCashRegisterDisplay(s.cashRegister) === 'Caja 1');
+    const s1c2 = active.filter(s => !isBranch2Name(getSaleBranch(s)) && normalizeCashRegisterDisplay(s.cashRegister) === 'Caja 2');
+    const s2c1 = active.filter(s => isBranch2Name(getSaleBranch(s)) && normalizeCashRegisterDisplay(s.cashRegister) === 'Caja 1');
+    const s2c2 = active.filter(s => isBranch2Name(getSaleBranch(s)) && normalizeCashRegisterDisplay(s.cashRegister) === 'Caja 2');
 
     // Payment methods
     const cash = active.filter(s => s.paymentMethod === 'CASH').reduce((a, s) => a + s.total, 0);
@@ -83,14 +84,14 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
       totalCount: count,
       averageTicket: avg,
       byRegister: {
-        caja1Count: c1.length,
-        caja1Total: c1.reduce((a, s) => a + s.total, 0),
-        caja2Count: c2.length,
-        caja2Total: c2.reduce((a, s) => a + s.total, 0),
-        caja3Count: c3.length,
-        caja3Total: c3.reduce((a, s) => a + s.total, 0),
-        caja4Count: c4.length,
-        caja4Total: c4.reduce((a, s) => a + s.total, 0)
+        s1c1Count: s1c1.length,
+        s1c1Total: s1c1.reduce((a, s) => a + s.total, 0),
+        s1c2Count: s1c2.length,
+        s1c2Total: s1c2.reduce((a, s) => a + s.total, 0),
+        s2c1Count: s2c1.length,
+        s2c1Total: s2c1.reduce((a, s) => a + s.total, 0),
+        s2c2Count: s2c2.length,
+        s2c2Total: s2c2.reduce((a, s) => a + s.total, 0)
       },
       byPayment: { cash, qr, card }
     };
@@ -225,7 +226,7 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                 Promedio: <span className="text-slate-800">{currencySymbol}{averageTicket.toFixed(2)}</span>
               </div>
               <div className="text-right truncate">
-                C1: <span className="text-slate-800">{currencySymbol}{byRegister.caja1Total.toFixed(0)}</span> • C2: <span className="text-slate-800">{currencySymbol}{byRegister.caja2Total.toFixed(0)}</span>
+                S1: <span className="text-slate-800">{currencySymbol}{(byRegister.s1c1Total + byRegister.s1c2Total).toFixed(0)}</span> • S2: <span className="text-slate-800">{currencySymbol}{(byRegister.s2c1Total + byRegister.s2c2Total).toFixed(0)}</span>
               </div>
             </div>
 
@@ -333,7 +334,7 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                 </div>
               </div>
 
-              {/* Point of sale breakdown (Cajas 1 y 2 en Sucursal 1, Cajas 3 y 4 en Sucursal 2) */}
+              {/* Point of sale breakdown (Caja 1 y Caja 2 en Sucursal 1, Caja 1 y Caja 2 en Sucursal 2) */}
               <div className="space-y-3">
                 <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider block">
                   Facturación por Cajas y Sucursales
@@ -342,10 +343,10 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                 <div className="space-y-2">
                   <div className="text-[11px] font-black text-slate-700 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span>Sucursal Central (Principal)</span>
+                    <span>Sucursal 1 — Central (Principal)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {/* Caja 1 */}
+                    {/* Sucursal 1 - Caja 1 */}
                     <div className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
@@ -353,21 +354,21 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                           Caja 1
                         </span>
                         <span className="text-[11px] font-bold text-slate-400 font-mono">
-                          {byRegister.caja1Count} ventas
+                          {byRegister.s1c1Count} ventas
                         </span>
                       </div>
                       <div className="text-lg font-black text-slate-900 font-mono">
-                        {currencySymbol}{byRegister.caja1Total.toFixed(2)}
+                        {currencySymbol}{byRegister.s1c1Total.toFixed(2)}
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div 
                           className="bg-emerald-500 h-full rounded-full transition-all"
-                          style={{ width: `${totalRevenue > 0 ? (byRegister.caja1Total / totalRevenue) * 100 : 0}%` }}
+                          style={{ width: `${totalRevenue > 0 ? (byRegister.s1c1Total / totalRevenue) * 100 : 0}%` }}
                         />
                       </div>
                     </div>
 
-                    {/* Caja 2 */}
+                    {/* Sucursal 1 - Caja 2 */}
                     <div className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
@@ -375,16 +376,16 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                           Caja 2
                         </span>
                         <span className="text-[11px] font-bold text-slate-400 font-mono">
-                          {byRegister.caja2Count} ventas
+                          {byRegister.s1c2Count} ventas
                         </span>
                       </div>
                       <div className="text-lg font-black text-slate-900 font-mono">
-                        {currencySymbol}{byRegister.caja2Total.toFixed(2)}
+                        {currencySymbol}{byRegister.s1c2Total.toFixed(2)}
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div 
                           className="bg-blue-500 h-full rounded-full transition-all"
-                          style={{ width: `${totalRevenue > 0 ? (byRegister.caja2Total / totalRevenue) * 100 : 0}%` }}
+                          style={{ width: `${totalRevenue > 0 ? (byRegister.s1c2Total / totalRevenue) * 100 : 0}%` }}
                         />
                       </div>
                     </div>
@@ -397,46 +398,46 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                     <span>Sucursal 2 (Norte)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {/* Caja 3 */}
+                    {/* Sucursal 2 - Caja 1 */}
                     <div className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                           <Store className="w-3.5 h-3.5 text-purple-600" />
-                          Caja 3
+                          Caja 1
                         </span>
                         <span className="text-[11px] font-bold text-slate-400 font-mono">
-                          {byRegister.caja3Count} ventas
+                          {byRegister.s2c1Count} ventas
                         </span>
                       </div>
                       <div className="text-lg font-black text-slate-900 font-mono">
-                        {currencySymbol}{byRegister.caja3Total.toFixed(2)}
+                        {currencySymbol}{byRegister.s2c1Total.toFixed(2)}
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div 
                           className="bg-purple-500 h-full rounded-full transition-all"
-                          style={{ width: `${totalRevenue > 0 ? (byRegister.caja3Total / totalRevenue) * 100 : 0}%` }}
+                          style={{ width: `${totalRevenue > 0 ? (byRegister.s2c1Total / totalRevenue) * 100 : 0}%` }}
                         />
                       </div>
                     </div>
 
-                    {/* Caja 4 */}
+                    {/* Sucursal 2 - Caja 2 */}
                     <div className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                           <Store className="w-3.5 h-3.5 text-amber-600" />
-                          Caja 4
+                          Caja 2
                         </span>
                         <span className="text-[11px] font-bold text-slate-400 font-mono">
-                          {byRegister.caja4Count} ventas
+                          {byRegister.s2c2Count} ventas
                         </span>
                       </div>
                       <div className="text-lg font-black text-slate-900 font-mono">
-                        {currencySymbol}{byRegister.caja4Total.toFixed(2)}
+                        {currencySymbol}{byRegister.s2c2Total.toFixed(2)}
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div 
                           className="bg-amber-500 h-full rounded-full transition-all"
-                          style={{ width: `${totalRevenue > 0 ? (byRegister.caja4Total / totalRevenue) * 100 : 0}%` }}
+                          style={{ width: `${totalRevenue > 0 ? (byRegister.s2c2Total / totalRevenue) * 100 : 0}%` }}
                         />
                       </div>
                     </div>
@@ -487,9 +488,9 @@ export const SalesPulseWidget: React.FC<SalesPulseWidgetProps> = ({
                       >
                         <div className="flex items-center gap-3">
                           <div className={`p-1.5 rounded-lg text-white font-mono text-[10px] font-bold ${
-                            s.status === 'ANULADA' ? 'bg-rose-500' : 'bg-emerald-600'
+                            s.status === 'ANULADA' ? 'bg-rose-500' : isBranch2Name(getSaleBranch(s)) ? 'bg-purple-600' : 'bg-emerald-600'
                           }`}>
-                            {s.cashRegister || 'C1'}
+                            {normalizeCashRegisterDisplay(s.cashRegister)} · S{isBranch2Name(getSaleBranch(s)) ? 2 : 1}
                           </div>
                           <div>
                             <div className="flex items-center gap-2">

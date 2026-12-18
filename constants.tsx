@@ -178,16 +178,31 @@ export interface CashRegisterInfo {
   color: 'emerald' | 'blue' | 'purple' | 'amber';
 }
 
+export const BRANCH_CAJAS: CashRegisterId[] = ['Caja 1', 'Caja 2'];
+
 export const CASH_REGISTERS: CashRegisterInfo[] = [
   { id: 'Caja 1', name: 'Caja 1', number: 1, branch: BRANCH_1_KEY, branchShort: 'Sucursal 1 (Central)', color: 'emerald' },
   { id: 'Caja 2', name: 'Caja 2', number: 2, branch: BRANCH_1_KEY, branchShort: 'Sucursal 1 (Central)', color: 'blue' },
-  { id: 'Caja 3', name: 'Caja 3', number: 3, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'purple' },
-  { id: 'Caja 4', name: 'Caja 4', number: 4, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'amber' },
+  { id: 'Caja 3', name: 'Caja 1', number: 1, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'purple' },
+  { id: 'Caja 4', name: 'Caja 2', number: 2, branch: BRANCH_2_KEY, branchShort: 'Sucursal 2 (Norte)', color: 'amber' },
 ];
 
-export const getRegisterBranch = (registerId?: string): string => {
+export const getRegisterBranch = (registerId?: string, explicitBranch?: string): string => {
+  if (explicitBranch) {
+    return isBranch2Name(explicitBranch) ? BRANCH_2_KEY : BRANCH_1_KEY;
+  }
   if (registerId === 'Caja 3' || registerId === 'Caja 4') {
     return BRANCH_2_KEY;
   }
   return BRANCH_1_KEY;
 };
+
+export const normalizeCashRegisterDisplay = (registerId?: string): 'Caja 1' | 'Caja 2' => {
+  if (registerId === 'Caja 2' || registerId === 'Caja 4') return 'Caja 2';
+  return 'Caja 1';
+};
+
+export const getSaleBranch = (sale: { branchName?: string; cashRegister?: string }): string => {
+  return getRegisterBranch(sale.cashRegister, sale.branchName);
+};
+

@@ -39,6 +39,7 @@ const AppContent: React.FC = () => {
     purchases,
     currency,
     activeCashRegister,
+    activeBranch,
     businessQR,
     isOnline,
     darkMode,
@@ -52,6 +53,7 @@ const AppContent: React.FC = () => {
     setPurchases,
     setCurrency,
     setActiveCashRegister,
+    setActiveBranch,
     setBusinessQR,
     setDarkMode,
     handleLogin,
@@ -65,6 +67,8 @@ const AppContent: React.FC = () => {
     handleCompleteSale,
     handleRegisterPurchase,
     handleUpdatePurchaseStatus,
+    handleUpdatePurchase,
+    handleDeletePurchase,
     handleAddMedication,
     handleUpdateMedication,
     handleDeleteMedication,
@@ -226,6 +230,8 @@ const AppContent: React.FC = () => {
                   currentUser={currentUser}
                   activeCashRegister={activeCashRegister}
                   onChangeCashRegister={setActiveCashRegister}
+                  activeBranch={activeBranch}
+                  onChangeBranch={setActiveBranch}
                   discountPlans={discountPlans}
                   onAddDiscountPlan={handleAddDiscountPlan}
                 />
@@ -286,6 +292,8 @@ const AppContent: React.FC = () => {
                   medications={medications}
                   onRegister={handleRegisterPurchase}
                   onUpdateStatus={handleUpdatePurchaseStatus}
+                  onUpdatePurchase={handleUpdatePurchase}
+                  onDeletePurchase={handleDeletePurchase}
                   currencySymbol={currency.symbol}
                 />
               ) : <Navigate to={defaultPath} replace />

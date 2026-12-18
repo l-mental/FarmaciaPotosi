@@ -5,10 +5,20 @@ import {
   FileText, AlertCircle, ShieldCheck, X, ChevronUp, Printer, 
   CreditCard, DollarSign, QrCode, Activity, Receipt, Store, 
   FileSpreadsheet, Clock, AlertTriangle, TrendingUp, Percent, Sparkles, Tag,
-  Ban, RotateCcw
+  Ban, RotateCcw, Building2
 } from 'lucide-react';
 import { Medication, SaleItem, InsurancePlan, PrescriptionData, Customer, SaleRecord, PharmacyInfo, User as UserType, CashRegisterId } from '@/types';
-import { DEFAULT_DISCOUNT_PLANS, CASH_REGISTERS, getRegisterBranch, getMedBranchStock, isBranch2Name } from '@/constants';
+import {
+  DEFAULT_DISCOUNT_PLANS,
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  BRANCH_CAJAS,
+  getRegisterBranch,
+  normalizeCashRegisterDisplay,
+  getMedBranchStock,
+  isBranch2Name
+} from '@/constants';
+import DecimalInput from '@/components/ui/DecimalInput';
 import { generateBolivianInvoice, generate5x8Invoice, exportSingleInvoiceToExcel } from '../lib/invoiceUtils';
 
 interface PosSystemProps {
@@ -23,7 +33,8 @@ interface PosSystemProps {
     documentType?: 'FACTURA' | 'RECIBO',
     clientNitCi?: string,
     qrVerified?: boolean,
-    cashRegisterParam?: CashRegisterId
+    cashRegisterParam?: CashRegisterId,
+    branchNameParam?: string
   ) => SaleRecord;
   onVoidSale?: (saleId: string, reason: string) => { success: boolean; message: string };
   onAddPatient: (patient: Customer) => void;
@@ -33,6 +44,8 @@ interface PosSystemProps {
   currentUser?: UserType | null;
   activeCashRegister?: CashRegisterId;
   onChangeCashRegister?: (reg: CashRegisterId) => void;
+  activeBranch?: string;
+  onChangeBranch?: (branch: string) => void;
   discountPlans?: InsurancePlan[];
   onAddDiscountPlan?: (plan: Omit<InsurancePlan, 'id'>) => InsurancePlan;
 }
@@ -49,10 +62,29 @@ const PosSystem: React.FC<PosSystemProps> = ({
   currentUser,
   activeCashRegister = 'Caja 1',
   onChangeCashRegister,
+  activeBranch,
+  onChangeBranch,
   discountPlans = DEFAULT_DISCOUNT_PLANS,
   onAddDiscountPlan
 }) => {
-  const [selectedRegister, setSelectedRegister] = useState<CashRegisterId>(activeCashRegister);
+  const [selectedRegister, setSelectedRegister] = useState<'Caja 1' | 'Caja 2'>(() =>
+    normalizeCashRegisterDisplay(activeCashRegister)
+  );
+  const [selectedBranch, setSelectedBranch] = useState<string>(() =>
+    getRegisterBranch(activeCashRegister, activeBranch)
+  );
+  const activeBranchNum: 1 | 2 = isBranch2Name(selectedBranch) ? 2 : 1;
+
+  useEffect(() => {
+    setSelectedRegister(normalizeCashRegisterDisplay(activeCashRegister));
+  }, [activeCashRegister]);
+
+  useEffect(() => {
+    if (activeBranch) {
+      setSelectedBranch(getRegisterBranch(activeCashRegister, activeBranch));
+    }
+  }, [activeBranch, activeCashRegister]);
+
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedInsurance, setSelectedInsurance] = useState<InsurancePlan>(discountPlans[0] || DEFAULT_DISCOUNT_PLANS[0]);
@@ -83,10 +115,52 @@ const PosSystem: React.FC<PosSystemProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lowStockWarnings, setLowStockWarnings] = useState<{ name: string; remainingBoxes: number; minStock: number }[]>([]);
 
-  const handleRegisterSwitch = (reg: CashRegisterId) => {
+  const handleRegisterSwitch = (reg: 'Caja 1' | 'Caja 2') => {
     setSelectedRegister(reg);
-    if (onChangeCashRegister) {
-      onChangeCashRegister(reg);
+    onChangeCashRegister?.(reg);
+  };
+
+  const handleBranchSwitch = (branchKey: string) => {
+    const normalizedBranch = isBranch2Name(branchKey) ? BRANCH_2_KEY : BRANCH_1_KEY;
+    setSelectedBranch(normalizedBranch);
+    onChangeBranch?.(normalizedBranch);
+    setErrorMsg(null);
+
+    if (cart.length > 0) {
+      const targetBranchNum: 1 | 2 = isBranch2Name(normalizedBranch) ? 2 : 1;
+      const usedUnitsMap = new Map<string, number>();
+      const validCart: SaleItem[] = [];
+      let adjustedOrRemoved = false;
+
+      for (const item of cart) {
+        const liveMed = medications.find(m => m.id === item.medication.id) || item.medication;
+        const unitsPerBox = liveMed.unitsPerBox || 1;
+        const branchAvailUnits = getMedBranchStock(liveMed, targetBranchNum).units;
+        const alreadyUsed = usedUnitsMap.get(liveMed.id) || 0;
+        const remainingUnits = Math.max(0, branchAvailUnits - alreadyUsed);
+        const unitSize = item.isFractional ? 1 : unitsPerBox;
+        const maxPossibleQty = Math.floor(remainingUnits / unitSize);
+
+        if (maxPossibleQty <= 0) {
+          adjustedOrRemoved = true;
+          continue;
+        }
+        const finalQty = Math.min(item.quantity, maxPossibleQty);
+        if (finalQty !== item.quantity) adjustedOrRemoved = true;
+        const unitPrice = item.isFractional ? liveMed.priceUnit : liveMed.priceBox;
+        usedUnitsMap.set(liveMed.id, alreadyUsed + finalQty * unitSize);
+        validCart.push({
+          ...item,
+          medication: liveMed,
+          quantity: finalQty,
+          subtotal: parseFloat((finalQty * unitPrice).toFixed(2))
+        });
+      }
+
+      setCart(validCart);
+      if (adjustedOrRemoved) {
+        setErrorMsg(`Sucursal cambiada a Sucursal ${targetBranchNum}: se ajustaron o retiraron productos sin stock suficiente en esta sucursal.`);
+      }
     }
   };
 
@@ -192,42 +266,98 @@ const PosSystem: React.FC<PosSystemProps> = ({
   const netProfitAfterDiscount = total - totalCost;
   const profitMarginPercent = totalCost > 0 ? parseFloat(((netProfitAfterDiscount / totalCost) * 100).toFixed(1)) : 0;
 
+  // Helpers combinados de stock (Caja + Unidad) por sucursal y lote
+  const getCartUnitsForMed = (cartItems: SaleItem[], medId: string): number =>
+    cartItems.reduce((sum, it) => {
+      if (it.medication.id !== medId) return sum;
+      const upb = it.medication.unitsPerBox || 1;
+      return sum + (it.isFractional ? it.quantity : it.quantity * upb);
+    }, 0);
+
+  const getCartUnitsForMedBatch = (cartItems: SaleItem[], medId: string, batchLot: string): number =>
+    cartItems.reduce((sum, it) => {
+      if (it.medication.id !== medId || it.selectedBatch !== batchLot) return sum;
+      const upb = it.medication.unitsPerBox || 1;
+      return sum + (it.isFractional ? it.quantity : it.quantity * upb);
+    }, 0);
+
+  const getRemainingBranchUnits = (med: Medication, cartItems: SaleItem[], branchNum: 1 | 2): number => {
+    const liveMed = medications.find(m => m.id === med.id) || med;
+    const branchTotalUnits = getMedBranchStock(liveMed, branchNum).units;
+    const inCartUnits = getCartUnitsForMed(cartItems, liveMed.id);
+    return Math.max(0, branchTotalUnits - inCartUnits);
+  };
+
   const addToCart = (med: Medication, isFractional: boolean) => {
-    // Find first batch with stock
-    const availableBatch = med.batches.find(b => b.quantity > 0) || med.batches[0];
-    const selectedBatch = availableBatch?.lotNumber || 'N/A';
+    const liveMed = medications.find(m => m.id === med.id) || med;
+    const unitsPerBox = liveMed.unitsPerBox || 1;
+    const isUnitOnlyMed = Boolean(liveMed.isUnitOnly || unitsPerBox === 1);
+    const effectiveFractional = isUnitOnlyMed ? true : isFractional;
+    const neededUnits = effectiveFractional ? 1 : unitsPerBox;
+
+    const remainingBranchUnits = getRemainingBranchUnits(liveMed, cart, activeBranchNum);
+
+    if (remainingBranchUnits < neededUnits) {
+      const inCartUnits = getCartUnitsForMed(cart, liveMed.id);
+      if (remainingBranchUnits === 0 && inCartUnits > 0) {
+        setErrorMsg(`Stock agotado para "${liveMed.name}": ya tienes todo el stock disponible (${inCartUnits} uds) en el carrito. No puedes agregar ${effectiveFractional ? 'unidades' : 'cajas'} adicionales.`);
+      } else {
+        setErrorMsg(`Stock insuficiente de "${liveMed.name}" en Sucursal ${activeBranchNum}. Disponibles sin asignar: ${remainingBranchUnits} unidades (${effectiveFractional ? 'mínimo 1 unidad' : `se requieren ${unitsPerBox} uds para 1 caja`}).`);
+      }
+      return;
+    }
+
+    // Buscar primer lote con suficientes unidades disponibles después de descontar lo ya agregado al carrito en ese lote
+    let selectedBatch = 'N/A';
+    if (liveMed.batches && liveMed.batches.length > 0) {
+      const suitableBatch = liveMed.batches.find(b => {
+        const usedInBatch = getCartUnitsForMedBatch(cart, liveMed.id, b.lotNumber);
+        return (b.quantity - usedInBatch) >= neededUnits;
+      });
+      if (!suitableBatch) {
+        setErrorMsg(`No hay unidades suficientes en un mismo lote para agregar ${effectiveFractional ? '1 unidad' : `1 caja (${unitsPerBox} uds)`} de "${liveMed.name}".`);
+        return;
+      }
+      selectedBatch = suitableBatch.lotNumber;
+    }
+
+    setErrorMsg(null);
+    const price = effectiveFractional ? liveMed.priceUnit : liveMed.priceBox;
 
     setCart(prev => {
-      const existing = prev.find(item => 
-        item.medication.id === med.id && 
-        item.isFractional === isFractional && 
-        item.selectedBatch === selectedBatch
-      );
-      const price = isFractional ? med.priceUnit : med.priceBox;
-      
-      const nextQuantity = existing ? existing.quantity + 1 : 1;
-      const requiredUnits = isFractional ? nextQuantity : nextQuantity * med.unitsPerBox;
-
-      if (availableBatch && requiredUnits > availableBatch.quantity) {
-        setErrorMsg(`Stock insuficiente en el lote ${selectedBatch}. Máximo disponible: ${isFractional ? availableBatch.quantity : Math.floor(availableBatch.quantity / med.unitsPerBox)} ${isFractional ? 'unidades' : 'cajas'}.`);
+      // Revalidar usando prev dentro del actualizador para evitar clics rápidos simultáneos
+      const currentRemaining = getRemainingBranchUnits(liveMed, prev, activeBranchNum);
+      if (currentRemaining < neededUnits) {
         return prev;
       }
+      if (liveMed.batches && liveMed.batches.length > 0) {
+        const targetBatch = liveMed.batches.find(b => b.lotNumber === selectedBatch);
+        const usedInBatch = getCartUnitsForMedBatch(prev, liveMed.id, selectedBatch);
+        if (!targetBatch || (targetBatch.quantity - usedInBatch) < neededUnits) {
+          return prev;
+        }
+      }
 
-      setErrorMsg(null);
+      const existing = prev.find(item =>
+        item.medication.id === liveMed.id &&
+        item.isFractional === effectiveFractional &&
+        item.selectedBatch === selectedBatch
+      );
+      const nextQuantity = existing ? existing.quantity + 1 : 1;
 
       if (existing) {
-        return prev.map(item => 
-          (item.medication.id === med.id && item.isFractional === isFractional && item.selectedBatch === selectedBatch) 
-            ? { ...item, quantity: nextQuantity, subtotal: nextQuantity * price } 
+        return prev.map(item =>
+          (item.medication.id === liveMed.id && item.isFractional === effectiveFractional && item.selectedBatch === selectedBatch)
+            ? { ...item, medication: liveMed, quantity: nextQuantity, subtotal: parseFloat((nextQuantity * price).toFixed(2)) }
             : item
         );
       }
-      return [...prev, { 
-        medication: med, 
-        quantity: 1, 
-        isFractional, 
-        selectedBatch, 
-        subtotal: price 
+      return [...prev, {
+        medication: liveMed,
+        quantity: 1,
+        isFractional: effectiveFractional,
+        selectedBatch,
+        subtotal: parseFloat(price.toFixed(2))
       }];
     });
   };
@@ -238,60 +368,94 @@ const PosSystem: React.FC<PosSystemProps> = ({
   };
 
   const updateCartQuantity = (index: number, delta: number) => {
+    if (delta === 0) return;
+
+    const currentItem = cart[index];
+    if (!currentItem) return;
+    const liveMed = medications.find(m => m.id === currentItem.medication.id) || currentItem.medication;
+    const unitsPerBox = liveMed.unitsPerBox || 1;
+    const stepUnits = currentItem.isFractional ? 1 : unitsPerBox;
+
+    if (delta > 0) {
+      const addUnits = delta * stepUnits;
+      const remainingBranchUnits = getRemainingBranchUnits(liveMed, cart, activeBranchNum);
+      if (addUnits > remainingBranchUnits) {
+        setErrorMsg(`Stock insuficiente de "${liveMed.name}" en Sucursal ${activeBranchNum}. Restan ${remainingBranchUnits} unidades disponibles entre cajas y unidades.`);
+        return;
+      }
+      const batch = liveMed.batches.find(b => b.lotNumber === currentItem.selectedBatch);
+      if (batch) {
+        const usedInBatch = getCartUnitsForMedBatch(cart, liveMed.id, batch.lotNumber);
+        const remainingInBatch = Math.max(0, batch.quantity - usedInBatch);
+        if (addUnits > remainingInBatch) {
+          setErrorMsg(`Stock insuficiente en el lote ${currentItem.selectedBatch}. Quedan ${remainingInBatch} unidades libres en este lote.`);
+          return;
+        }
+      }
+    }
+
+    setErrorMsg(null);
     setCart(prev => {
       const newCart = [...prev];
-      const item = { ...newCart[index] };
-      const price = item.isFractional ? item.medication.priceUnit : item.medication.priceBox;
-      
-      // Check batch stock
-      const batch = item.medication.batches.find(b => b.lotNumber === item.selectedBatch);
-      const currentQtyInUnits = item.isFractional ? item.quantity : item.quantity * item.medication.unitsPerBox;
-      const deltaInUnits = item.isFractional ? delta : delta * item.medication.unitsPerBox;
-      
-      if (batch && delta > 0 && (currentQtyInUnits + deltaInUnits) > batch.quantity) {
-        setErrorMsg(`Stock insuficiente en el lote ${item.selectedBatch}. Máximo disponible: ${item.isFractional ? batch.quantity : Math.floor(batch.quantity / item.medication.unitsPerBox)} ${item.isFractional ? 'unidades' : 'cajas'}.`);
-        return prev;
+      const item = newCart[index];
+      if (!item) return prev;
+      const med = medications.find(m => m.id === item.medication.id) || item.medication;
+      const price = item.isFractional ? med.priceUnit : med.priceBox;
+      const nextQty = Math.max(1, item.quantity + delta);
+
+      if (delta > 0) {
+        const deltaUnits = delta * (item.isFractional ? 1 : (med.unitsPerBox || 1));
+        if (deltaUnits > getRemainingBranchUnits(med, prev, activeBranchNum)) return prev;
+        const batch = med.batches.find(b => b.lotNumber === item.selectedBatch);
+        if (batch && deltaUnits > (batch.quantity - getCartUnitsForMedBatch(prev, med.id, batch.lotNumber))) {
+          return prev;
+        }
       }
 
-      setErrorMsg(null);
-      item.quantity = Math.max(1, item.quantity + delta);
-      item.subtotal = item.quantity * price;
-      newCart[index] = item;
+      newCart[index] = {
+        ...item,
+        medication: med,
+        quantity: nextQty,
+        subtotal: parseFloat((nextQty * price).toFixed(2))
+      };
       return newCart;
     });
   };
 
   const updateCartBatch = (index: number, newBatchLot: string) => {
+    const currentItem = cart[index];
+    if (!currentItem) return;
+    const liveMed = medications.find(m => m.id === currentItem.medication.id) || currentItem.medication;
+    const targetBatch = liveMed.batches.find(b => b.lotNumber === newBatchLot);
+    if (!targetBatch) return;
+
+    const itemUnits = currentItem.isFractional ? currentItem.quantity : currentItem.quantity * (liveMed.unitsPerBox || 1);
+    const othersInTargetBatchUnits = cart.reduce((sum, it, idx) => {
+      if (idx === index || it.medication.id !== liveMed.id || it.selectedBatch !== newBatchLot) return sum;
+      return sum + (it.isFractional ? it.quantity : it.quantity * (liveMed.unitsPerBox || 1));
+    }, 0);
+
+    if ((othersInTargetBatchUnits + itemUnits) > targetBatch.quantity) {
+      setErrorMsg(`No se puede cambiar al lote ${newBatchLot}. Las unidades combinadas (${othersInTargetBatchUnits + itemUnits} uds) superan el stock de ese lote (${targetBatch.quantity} uds).`);
+      return;
+    }
+
+    setErrorMsg(null);
     setCart(prev => {
       const newCart = [...prev];
       const item = { ...newCart[index] };
-      
-      const targetBatch = item.medication.batches.find(b => b.lotNumber === newBatchLot);
-      if (!targetBatch) return prev;
 
-      // Check if another item in cart already has this medication + fractional + new batch
-      const existingIndex = prev.findIndex((it, idx) => 
-        idx !== index && 
-        it.medication.id === item.medication.id && 
-        it.isFractional === item.isFractional && 
+      const existingIndex = prev.findIndex((it, idx) =>
+        idx !== index &&
+        it.medication.id === item.medication.id &&
+        it.isFractional === item.isFractional &&
         it.selectedBatch === newBatchLot
       );
 
-      const totalQtyToAssign = existingIndex !== -1 ? item.quantity + prev[existingIndex].quantity : item.quantity;
-      const totalQtyToAssignInUnits = item.isFractional ? totalQtyToAssign : totalQtyToAssign * item.medication.unitsPerBox;
-
-      if (totalQtyToAssignInUnits > targetBatch.quantity) {
-        setErrorMsg(`No se puede cambiar al lote ${newBatchLot}. El stock total requerido (${totalQtyToAssign} ${item.isFractional ? 'unidades' : 'cajas'}) supera el stock disponible de ese lote (${item.isFractional ? targetBatch.quantity : Math.floor(targetBatch.quantity / item.medication.unitsPerBox)}).`);
-        return prev;
-      }
-
-      setErrorMsg(null);
-
       if (existingIndex !== -1) {
-        // Merge them
         const existingItem = { ...newCart[existingIndex] };
         existingItem.quantity += item.quantity;
-        existingItem.subtotal = existingItem.quantity * (item.isFractional ? item.medication.priceUnit : item.medication.priceBox);
+        existingItem.subtotal = parseFloat((existingItem.quantity * (item.isFractional ? liveMed.priceUnit : liveMed.priceBox)).toFixed(2));
         newCart[existingIndex] = existingItem;
         return newCart.filter((_, idx) => idx !== index);
       }
@@ -314,23 +478,45 @@ const PosSystem: React.FC<PosSystemProps> = ({
       return;
     }
 
+    // Validación final combinada por medicamento contra stock de sucursal activa
+    const medTotalUnitsMap = new Map<string, { name: string; totalUnits: number; available: number }>();
+    for (const item of cart) {
+      const liveMed = medications.find(m => m.id === item.medication.id) || item.medication;
+      const unitsPerBox = liveMed.unitsPerBox || 1;
+      const itemUnits = item.isFractional ? item.quantity : item.quantity * unitsPerBox;
+      const prevEntry = medTotalUnitsMap.get(liveMed.id) || {
+        name: liveMed.name,
+        totalUnits: 0,
+        available: getMedBranchStock(liveMed, activeBranchNum).units
+      };
+      prevEntry.totalUnits += itemUnits;
+      medTotalUnitsMap.set(liveMed.id, prevEntry);
+    }
+
+    for (const entry of medTotalUnitsMap.values()) {
+      if (entry.totalUnits > entry.available) {
+        setErrorMsg(`Stock insuficiente para "${entry.name}" en Sucursal ${activeBranchNum}: el carrito suma ${entry.totalUnits} unidades y solo hay ${entry.available} disponibles.`);
+        return;
+      }
+    }
+
     const finalNitCi = clientNitCi.trim() || selectedCustomer?.dni || '0';
     
     // Check if any sold item drops below minimum stock
     const warnings: { name: string; remainingBoxes: number; minStock: number }[] = [];
-    cart.forEach(item => {
-      const med = item.medication;
-      const soldUnits = item.isFractional ? item.quantity : item.quantity * med.unitsPerBox;
-      const remainingUnits = Math.max(0, med.stockUnits - soldUnits);
-      const remainingBoxes = Math.floor(remainingUnits / med.unitsPerBox);
+    medTotalUnitsMap.forEach((entry, medId) => {
+      const med = medications.find(m => m.id === medId);
+      if (!med) return;
+      const unitsPerBox = med.unitsPerBox || 1;
+      const isUnitOnlyMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+      const remainingUnits = Math.max(0, entry.available - entry.totalUnits);
+      const remainingBoxes = isUnitOnlyMed ? remainingUnits : Math.floor(remainingUnits / unitsPerBox);
       if (remainingBoxes <= med.minStock) {
-        if (!warnings.some(w => w.name === med.name)) {
-          warnings.push({
-            name: med.name,
-            remainingBoxes,
-            minStock: med.minStock
-          });
-        }
+        warnings.push({
+          name: med.name,
+          remainingBoxes,
+          minStock: med.minStock
+        });
       }
     });
     setLowStockWarnings(warnings);
@@ -352,7 +538,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
       documentType,
       finalNitCi,
       paymentMethod === 'QR' ? true : undefined,
-      selectedRegister
+      selectedRegister,
+      selectedBranch
     );
     setLastSale(sale);
     
@@ -378,88 +565,68 @@ const PosSystem: React.FC<PosSystemProps> = ({
       {/* Area de búsqueda y catálogo */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <div className="p-2.5 sm:p-3 md:p-5 bg-white border-b border-slate-200 sticky top-0 z-10 space-y-2.5 sm:space-y-3 shrink-0">
-          {/* Top Register & Cashier Selection Bar */}
+          {/* Top Branch & Register Selection Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-0.5">
-            <div className="flex items-center gap-2 min-w-0 max-w-full overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 hidden sm:flex items-center gap-1">
-                  <Store className="w-3.5 h-3.5 text-emerald-600" />
-                  Caja:
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              {/* Selector de Sucursal / Stock */}
+              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-inner gap-1 shrink-0">
+                <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 px-1.5 hidden sm:inline">
+                  Sucursal:
                 </span>
-                <span className="text-[10px] font-extrabold text-slate-700 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 whitespace-nowrap">
-                  📍 {getRegisterBranch(selectedRegister)}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => handleBranchSwitch(BRANCH_1_KEY)}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    activeBranchNum === 1
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                  }`}
+                >
+                  <Building2 className="w-3 h-3" />
+                  <span>Sucursal 1</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBranchSwitch(BRANCH_2_KEY)}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                    activeBranchNum === 2
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                  }`}
+                >
+                  <Building2 className="w-3 h-3" />
+                  <span>Sucursal 2</span>
+                </button>
               </div>
 
-              {/* Selector de Cajas agrupado por Sucursal */}
+              {/* Selector de Caja (Caja 1 / Caja 2 en Sucursal activa) */}
               <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-inner gap-1 shrink-0">
-                {/* Sucursal 1 */}
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 px-1 hidden md:inline">
-                    Suc. 1:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterSwitch('Caja 1')}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
-                      selectedRegister === 'Caja 1'
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                    }`}
-                    title="Caja 1 - Sucursal Central (Principal)"
-                  >
-                    <Store className="w-3 h-3" />
-                    <span>Caja 1</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterSwitch('Caja 2')}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
-                      selectedRegister === 'Caja 2'
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                    }`}
-                    title="Caja 2 - Sucursal Central (Principal)"
-                  >
-                    <Store className="w-3 h-3" />
-                    <span>Caja 2</span>
-                  </button>
-                </div>
-
-                <span className="w-px h-4 bg-slate-300 mx-0.5 shrink-0" />
-
-                {/* Sucursal 2 */}
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 px-1 hidden md:inline">
-                    Suc. 2:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterSwitch('Caja 3')}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
-                      selectedRegister === 'Caja 3'
-                        ? 'bg-purple-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                    }`}
-                    title="Caja 3 - Sucursal 2 (Norte)"
-                  >
-                    <Store className="w-3 h-3" />
-                    <span>Caja 3</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterSwitch('Caja 4')}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
-                      selectedRegister === 'Caja 4'
-                        ? 'bg-amber-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                    }`}
-                    title="Caja 4 - Sucursal 2 (Norte)"
-                  >
-                    <Store className="w-3 h-3" />
-                    <span>Caja 4</span>
-                  </button>
-                </div>
+                <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 px-1.5 hidden sm:inline">
+                  Caja:
+                </span>
+                {BRANCH_CAJAS.map((cajaId) => {
+                  const isActive = selectedRegister === cajaId;
+                  const activeCls =
+                    activeBranchNum === 2
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : cajaId === 'Caja 1'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-blue-600 text-white shadow-sm';
+                  return (
+                    <button
+                      key={cajaId}
+                      type="button"
+                      onClick={() => handleRegisterSwitch(cajaId as 'Caja 1' | 'Caja 2')}
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                        isActive ? activeCls : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                      }`}
+                      title={`${cajaId} - Sucursal ${activeBranchNum}`}
+                    >
+                      <Store className="w-3 h-3" />
+                      <span>{cajaId}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -521,10 +688,15 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 const now = Date.now();
                 const isExpired = expTime ? expTime < now : false;
                 const isNearExpiry = expTime && !isExpired ? (expTime - now < 90 * 86400000) : false;
-                const activeBranchNum: 1 | 2 = isBranch2Name(getRegisterBranch(selectedRegister)) ? 2 : 1;
                 const branchStock = getMedBranchStock(med, activeBranchNum);
-                const isUnitMed = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
-                const branchStockValue = isUnitMed ? branchStock.units : branchStock.boxes;
+                const unitsPerBox = med.unitsPerBox || 1;
+                const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+                const inCartUnits = getCartUnitsForMed(cart, med.id);
+                const remainingUnits = Math.max(0, branchStock.units - inCartUnits);
+                const remainingBoxes = isUnitMed ? remainingUnits : Math.floor(remainingUnits / unitsPerBox);
+                const canAddBox = !isUnitMed && remainingUnits >= unitsPerBox;
+                const canAddUnit = remainingUnits >= 1;
+                const branchStockValue = isUnitMed ? remainingUnits : remainingBoxes;
 
                 return (
                   <div key={med.id} className="group bg-white rounded-2xl p-4 md:p-5 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-500/30 transition-all duration-200 flex flex-col h-fit">
@@ -568,14 +740,19 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <div className="flex items-center gap-2 mb-1.5">
                     <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
                       <div 
-                        className={`h-full rounded-full ${branchStockValue < 10 ? 'bg-rose-500' : activeBranchNum === 2 ? 'bg-purple-500' : 'bg-emerald-500'}`}
+                        className={`h-full rounded-full ${branchStockValue <= 0 ? 'bg-rose-500' : branchStockValue < 10 ? 'bg-amber-500' : activeBranchNum === 2 ? 'bg-purple-500' : 'bg-emerald-500'}`}
                         style={{ width: `${Math.min(100, (branchStockValue / 50) * 100)}%` }}
                       ></div>
                     </div>
                     <span className={`text-[9px] font-black uppercase ${branchStockValue <= 0 ? 'text-rose-600' : activeBranchNum === 2 ? 'text-purple-700' : 'text-emerald-700'}`}>
-                      Suc.{activeBranchNum}: {isUnitMed ? `${branchStock.units} uds` : `${branchStock.boxes} cajas`}
+                      Suc.{activeBranchNum}: {isUnitMed ? `${remainingUnits} uds` : `${remainingBoxes} cajas (${remainingUnits} u.)`}
                     </span>
                   </div>
+                  {inCartUnits > 0 && (
+                    <div className="mb-1.5 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-md text-[9px] font-black text-amber-800 inline-block">
+                      En carrito: {inCartUnits} {inCartUnits === 1 ? 'ud.' : 'uds.'}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
                       <TrendingUp className="w-2.5 h-2.5 text-emerald-600" />
@@ -587,13 +764,18 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   </div>
                 </div>
                 
-                {med.isUnitOnly || med.unitsPerBox === 1 ? (
+                {isUnitMed ? (
                   <button 
                     onClick={() => addToCart(med, true)}
-                    className="w-full flex items-center justify-between px-4 py-3 bg-blue-50 border border-blue-200 rounded-2xl hover:bg-blue-600 hover:text-white transition-all group/btn active:scale-95"
+                    disabled={!canAddUnit}
+                    className={`w-full flex items-center justify-between px-4 py-3 border rounded-2xl transition-all group/btn ${
+                      canAddUnit
+                        ? 'bg-blue-50 border-blue-200 hover:bg-blue-600 hover:text-white active:scale-95'
+                        : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                    }`}
                   >
-                    <span className="text-[10px] font-black uppercase tracking-widest text-blue-700 group-hover/btn:text-white">
-                      Unidad Individual
+                    <span className={`text-[10px] font-black uppercase tracking-widest ${canAddUnit ? 'text-blue-700 group-hover/btn:text-white' : 'text-slate-400'}`}>
+                      {canAddUnit ? 'Unidad Individual' : 'Sin Stock'}
                     </span>
                     <span className="font-black text-sm">{currencySymbol}{med.priceUnit}</span>
                   </button>
@@ -601,14 +783,24 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <div className="grid grid-cols-2 gap-3">
                     <button 
                       onClick={() => addToCart(med, false)}
-                      className="flex flex-col items-center justify-center p-3 bg-emerald-50 border border-emerald-100 rounded-2xl hover:bg-emerald-600 hover:text-white transition-all group/btn active:scale-95"
+                      disabled={!canAddBox}
+                      className={`flex flex-col items-center justify-center p-3 border rounded-2xl transition-all group/btn ${
+                        canAddBox
+                          ? 'bg-emerald-50 border-emerald-100 hover:bg-emerald-600 hover:text-white active:scale-95'
+                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                      }`}
                     >
                       <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100">Caja</span>
                       <span className="font-black text-sm">{currencySymbol}{med.priceBox}</span>
                     </button>
                     <button 
                       onClick={() => addToCart(med, true)}
-                      className="flex flex-col items-center justify-center p-3 bg-blue-50 border border-blue-100 rounded-2xl hover:bg-blue-600 hover:text-white transition-all group/btn active:scale-95"
+                      disabled={!canAddUnit}
+                      className={`flex flex-col items-center justify-center p-3 border rounded-2xl transition-all group/btn ${
+                        canAddUnit
+                          ? 'bg-blue-50 border-blue-100 hover:bg-blue-600 hover:text-white active:scale-95'
+                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                      }`}
                     >
                       <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100">Unidad</span>
                       <span className="font-black text-sm">{currencySymbol}{med.priceUnit}</span>
@@ -828,16 +1020,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
           {(showDiscountOptions || (customDiscountValue !== '' && typeof customDiscountValue === 'number')) && (
             <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200/70 animate-in fade-in duration-200">
               <div className="relative flex-1">
-                <input
-                  type="number"
-                  min="0"
-                  step={customDiscountType === 'PERCENT' ? '1' : '0.5'}
+                <DecimalInput
+                  min={0}
+                  max={customDiscountType === 'PERCENT' ? 100 : undefined}
+                  allowDecimal={true}
                   placeholder={customDiscountType === 'PERCENT' ? 'Porcentaje de descuento (%)' : `Monto fijo en ${currencySymbol}`}
-                  value={customDiscountValue === '' ? '' : customDiscountValue}
-                  onChange={(e) => {
-                    const val = e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value) || 0);
-                    setCustomDiscountValue(val);
-                  }}
+                  value={customDiscountValue}
+                  onChangeValue={(val) => setCustomDiscountValue(val)}
                   className="w-full pl-2.5 pr-7 py-1 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
                   autoFocus
                 />
@@ -1003,7 +1192,19 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         </span>
                         <button 
                           onClick={() => updateCartQuantity(i, 1)}
-                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
+                          disabled={(() => {
+                            const liveMed = medications.find(m => m.id === item.medication.id) || item.medication;
+                            const stepUnits = item.isFractional ? 1 : (liveMed.unitsPerBox || 1);
+                            const remBranch = getRemainingBranchUnits(liveMed, cart, activeBranchNum);
+                            if (remBranch < stepUnits) return true;
+                            const b = liveMed.batches.find(bt => bt.lotNumber === item.selectedBatch);
+                            if (b) {
+                              const remBatch = b.quantity - getCartUnitsForMedBatch(cart, liveMed.id, b.lotNumber);
+                              if (remBatch < stepUnits) return true;
+                            }
+                            return false;
+                          })()}
+                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                           title="Sumar cantidad"
                         >
                           <Plus className="w-3.5 h-3.5 md:w-2.5 md:h-2.5" />
@@ -1144,11 +1345,16 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   ) : (
                     <div className={`flex-1 min-h-0 overflow-y-auto pr-1 no-scrollbar grid ${cart.length > 3 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-1.5 content-start`}>
                       {cart.map((item, index) => {
-                        const med = item.medication;
+                        const med = medications.find(m => m.id === item.medication.id) || item.medication;
+                        const unitsPerBox = med.unitsPerBox || 1;
+                        const stepUnits = item.isFractional ? 1 : unitsPerBox;
                         const currentBatch = med.batches.find(b => b.lotNumber === item.selectedBatch);
-                        const maxBatchQty = currentBatch 
-                          ? (item.isFractional ? currentBatch.quantity : Math.floor(currentBatch.quantity / (med.unitsPerBox || 1)))
-                          : 0;
+                        const remBranchUnits = getRemainingBranchUnits(med, cart, activeBranchNum);
+                        const remBatchUnits = currentBatch
+                          ? Math.max(0, currentBatch.quantity - getCartUnitsForMedBatch(cart, med.id, currentBatch.lotNumber))
+                          : remBranchUnits;
+                        const effectiveRemUnits = Math.min(remBranchUnits, remBatchUnits);
+                        const canIncrement = effectiveRemUnits >= stepUnits;
                         const unitPrice = item.isFractional ? med.priceUnit : med.priceBox;
 
                         return (
@@ -1177,7 +1383,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                                 <span>•</span>
                                 <span>{currencySymbol}{unitPrice.toFixed(2)} c/u</span>
                                 <span>•</span>
-                                <span className="text-slate-400">({maxBatchQty} disp.)</span>
+                                <span className="text-slate-400">({effectiveRemUnits} uds libres)</span>
                               </div>
                             </div>
 
@@ -1209,13 +1415,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
                               <button
                                 type="button"
                                 onClick={() => updateCartQuantity(index, 1)}
-                                disabled={item.quantity >= maxBatchQty}
+                                disabled={!canIncrement}
                                 className={`w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded transition-colors active:scale-95 cursor-pointer ${
-                                  item.quantity >= maxBatchQty
+                                  !canIncrement
                                     ? 'text-slate-300 cursor-not-allowed'
                                     : 'hover:bg-white text-slate-700 hover:text-emerald-700'
                                 }`}
-                                title={item.quantity >= maxBatchQty ? 'Stock máximo alcanzado' : 'Sumar 1'}
+                                title={!canIncrement ? 'Stock máximo alcanzado entre cajas y unidades' : 'Sumar 1'}
                               >
                                 <Plus className="w-3 h-3 sm:w-2.5 sm:h-2.5 font-bold" />
                               </button>
@@ -1627,11 +1833,14 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   Porcentaje de Descuento (%)
                 </label>
                 <div className="relative">
-                  <input 
-                    type="number" required min="0" max="100" step="1"
+                  <DecimalInput
+                    required
+                    min={0}
+                    max={100}
+                    allowDecimal={true}
                     placeholder="10"
                     value={customDiscountPercent}
-                    onChange={e => setCustomDiscountPercent(e.target.value === '' ? '' : Number(e.target.value))}
+                    onChangeValue={val => setCustomDiscountPercent(val)}
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none text-xs font-bold"
                   />
                   <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-slate-400 text-sm">%</span>
@@ -1670,7 +1879,9 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   </>
                 )}
               </div>
-              <p className="text-slate-500 text-xs mb-3">La transacción se ha registrado en <strong>{lastSale?.cashRegister || selectedRegister}</strong> y el stock ha sido descontado correctamente.</p>
+              <p className="text-slate-500 text-xs mb-3">
+                La transacción se ha registrado en <strong>{lastSale?.branchName || selectedBranch} ({lastSale?.cashRegister || selectedRegister})</strong> y el stock ha sido descontado correctamente.
+              </p>
               
               {/* Notificación de Stock Mínimo Alcanzado */}
               {lowStockWarnings.length > 0 && (

@@ -1,7 +1,7 @@
 
 import { jsPDF } from 'jspdf';
 import { SaleRecord, PharmacyInfo } from '@/types';
-import { DEFAULT_PHARMACY_INFO } from '@/constants';
+import { DEFAULT_PHARMACY_INFO, getSaleBranch, normalizeCashRegisterDisplay, isBranch2Name } from '@/constants';
 import QRCode from 'qrcode';
 import * as XLSX from 'xlsx';
 
@@ -732,7 +732,8 @@ export const exportInvoicesDetailedToExcel = (
       'Fecha': new Date(sale.timestamp).toLocaleDateString('es-BO'),
       'Hora': new Date(sale.timestamp).toLocaleTimeString('es-BO'),
       'Tipo Doc': sale.documentType === 'RECIBO' ? 'Recibo' : 'Factura',
-      'Caja': sale.cashRegister || 'Caja 1',
+      'Sucursal': isBranch2Name(getSaleBranch(sale)) ? 'Sucursal 2 (Norte)' : 'Sucursal 1 (Central)',
+      'Caja': normalizeCashRegisterDisplay(sale.cashRegister),
       'Cajero / Usuario': sale.cashierName || sale.userId,
       'Cliente / Paciente': sale.clientBusinessName || sale.customerName || 'Venta General',
       'NIT / CI Cliente': sale.clientNit || '0',
@@ -754,7 +755,8 @@ export const exportInvoicesDetailedToExcel = (
       itemsBreakdown.push({
         'ID Venta': sale.id,
         'Fecha': new Date(sale.timestamp).toLocaleDateString('es-BO'),
-        'Caja': sale.cashRegister || 'Caja 1',
+        'Sucursal': isBranch2Name(getSaleBranch(sale)) ? 'Sucursal 2 (Norte)' : 'Sucursal 1 (Central)',
+        'Caja': normalizeCashRegisterDisplay(sale.cashRegister),
         'Cajero': sale.cashierName || sale.userId,
         'Cliente': sale.customerName,
         'Medicamento Comercial': item.medication.name,
@@ -769,9 +771,12 @@ export const exportInvoicesDetailedToExcel = (
     });
   });
 
-  // Sheet 3: Register Summary (Cajas 1 y 2 en Sucursal 1, Cajas 3 y 4 en Sucursal 2)
-  const calcReg = (regName: string) => {
-    const regSales = sales.filter(s => (s.cashRegister || 'Caja 1') === regName);
+  // Sheet 3: Register Summary (Caja 1 y Caja 2 en Sucursal 1, Caja 1 y Caja 2 en Sucursal 2)
+  const calcReg = (branchNum: 1 | 2, caja: 'Caja 1' | 'Caja 2') => {
+    const regSales = sales.filter(s => {
+      const isSuc2 = isBranch2Name(getSaleBranch(s));
+      return (branchNum === 2 ? isSuc2 : !isSuc2) && normalizeCashRegisterDisplay(s.cashRegister) === caja;
+    });
     const total = regSales.reduce((sum, s) => sum + s.total, 0);
     const cash = regSales.filter(s => s.paymentMethod === 'CASH').reduce((sum, s) => sum + s.total, 0);
     const qr = regSales.filter(s => s.paymentMethod === 'QR').reduce((sum, s) => sum + s.total, 0);
@@ -780,10 +785,10 @@ export const exportInvoicesDetailedToExcel = (
     return { count: regSales.length, total, cash, qr, card, cashiers };
   };
 
-  const r1 = calcReg('Caja 1');
-  const r2 = calcReg('Caja 2');
-  const r3 = calcReg('Caja 3');
-  const r4 = calcReg('Caja 4');
+  const r1 = calcReg(1, 'Caja 1');
+  const r2 = calcReg(1, 'Caja 2');
+  const r3 = calcReg(2, 'Caja 1');
+  const r4 = calcReg(2, 'Caja 2');
 
   const totalAllRev = r1.total + r2.total + r3.total + r4.total;
   const totalAllCash = r1.cash + r2.cash + r3.cash + r4.cash;
@@ -813,7 +818,7 @@ export const exportInvoicesDetailedToExcel = (
     },
     {
       'Sucursal': 'Sucursal 2 (Norte)',
-      'Caja': 'Caja 3',
+      'Caja': 'Caja 1',
       'Total Transacciones': r3.count,
       'Total Facturado (Bs)': r3.total.toFixed(2),
       'Efectivo (Bs)': r3.cash.toFixed(2),
@@ -823,7 +828,7 @@ export const exportInvoicesDetailedToExcel = (
     },
     {
       'Sucursal': 'Sucursal 2 (Norte)',
-      'Caja': 'Caja 4',
+      'Caja': 'Caja 2',
       'Total Transacciones': r4.count,
       'Total Facturado (Bs)': r4.total.toFixed(2),
       'Efectivo (Bs)': r4.cash.toFixed(2),

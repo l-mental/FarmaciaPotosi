@@ -6,7 +6,14 @@ import {
   UserCog, Store, KeyRound, Sparkles, Database
 } from 'lucide-react';
 import { User, UserRole, AppSection, UserPermissions, DEFAULT_ROLE_PERMISSIONS, CashRegisterId } from '@/types';
-import { getRegisterBranch } from '@/constants';
+import {
+  BRANCH_1_KEY,
+  BRANCH_2_KEY,
+  BRANCH_CAJAS,
+  getRegisterBranch,
+  normalizeCashRegisterDisplay,
+  isBranch2Name
+} from '@/constants';
 
 interface StaffManagerProps {
   staff: User[];
@@ -58,6 +65,7 @@ const StaffManager: React.FC<StaffManagerProps> = ({
     role: 'EMPLOYEE',
     customRoleName: '',
     assignedRegister: 'Caja 1',
+    assignedBranch: BRANCH_1_KEY,
     permissions: {
       allowedSections: ['POS', 'INVENTORY', 'CUSTOMERS'],
       canEditInventory: false
@@ -150,6 +158,7 @@ const StaffManager: React.FC<StaffManagerProps> = ({
       role: 'EMPLOYEE',
       customRoleName: '',
       assignedRegister: 'Caja 1',
+      assignedBranch: BRANCH_1_KEY,
       permissions: {
         allowedSections: ['POS', 'INVENTORY', 'CUSTOMERS'],
         canEditInventory: false
@@ -164,6 +173,8 @@ const StaffManager: React.FC<StaffManagerProps> = ({
     const defaultPerms = DEFAULT_ROLE_PERMISSIONS[user.role as UserRole] || DEFAULT_ROLE_PERMISSIONS.EMPLOYEE;
     setFormData({
       ...user,
+      assignedBranch: getRegisterBranch(user.assignedRegister, user.assignedBranch),
+      assignedRegister: normalizeCashRegisterDisplay(user.assignedRegister),
       permissions: user.permissions || defaultPerms
     });
     setIsModalOpen(true);
@@ -184,6 +195,8 @@ const StaffManager: React.FC<StaffManagerProps> = ({
     const role = formData.role || 'EMPLOYEE';
     const allowed = formData.permissions?.allowedSections || ['POS'];
     const canEditInv = Boolean(formData.permissions?.canEditInventory);
+    const resolvedBranch = isBranch2Name(formData.assignedBranch) ? BRANCH_2_KEY : BRANCH_1_KEY;
+    const resolvedReg = normalizeCashRegisterDisplay(formData.assignedRegister);
 
     const newUser: User = {
       id: editingUser?.id || `U${Date.now()}`,
@@ -194,7 +207,8 @@ const StaffManager: React.FC<StaffManagerProps> = ({
       email: formData.email?.trim() || '',
       role: role as UserRole,
       customRoleName: formData.customRoleName?.trim() || (role === 'CUSTOM' ? 'Rol Personalizado' : undefined),
-      assignedRegister: formData.assignedRegister || 'Caja 1',
+      assignedRegister: resolvedReg,
+      assignedBranch: resolvedBranch,
       permissions: {
         allowedSections: allowed,
         canEditInventory: canEditInv
@@ -293,7 +307,7 @@ const StaffManager: React.FC<StaffManagerProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                     <span className="text-[11px] text-slate-400 font-bold">@{member.username}</span>
                     <span className="text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-150 px-2 py-0.5 rounded-full font-bold">
-                      {member.assignedRegister || 'Caja 1'} • {getRegisterBranch(member.assignedRegister).split('(')[0].trim()}
+                      {normalizeCashRegisterDisplay(member.assignedRegister)} • {getRegisterBranch(member.assignedRegister, member.assignedBranch).split('(')[0].trim()}
                     </span>
                   </div>
                   {member.phone && (
@@ -462,19 +476,32 @@ const StaffManager: React.FC<StaffManagerProps> = ({
                     />
                   </div>
 
-                  <div className="flex flex-col gap-1 sm:col-span-2">
+                  <div className="flex flex-col gap-1">
                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
-                      Caja y Sucursal Asignada
+                      Sucursal Asignada
                     </label>
                     <select
-                      value={formData.assignedRegister || 'Caja 1'}
+                      value={getRegisterBranch(formData.assignedRegister, formData.assignedBranch)}
+                      onChange={e => setFormData({ ...formData, assignedBranch: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-bold text-slate-800 cursor-pointer"
+                    >
+                      <option value={BRANCH_1_KEY}>Sucursal 1 — Central (Principal)</option>
+                      <option value={BRANCH_2_KEY}>Sucursal 2 (Norte)</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
+                      Caja Asignada (en la Sucursal)
+                    </label>
+                    <select
+                      value={normalizeCashRegisterDisplay(formData.assignedRegister)}
                       onChange={e => setFormData({ ...formData, assignedRegister: e.target.value as CashRegisterId })}
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-bold text-slate-800 cursor-pointer"
                     >
-                      <option value="Caja 1">Caja 1 — Sucursal Central (Principal)</option>
-                      <option value="Caja 2">Caja 2 — Sucursal Central (Principal)</option>
-                      <option value="Caja 3">Caja 3 — Sucursal 2 (Norte)</option>
-                      <option value="Caja 4">Caja 4 — Sucursal 2 (Norte)</option>
+                      {BRANCH_CAJAS.map(caja => (
+                        <option key={caja} value={caja}>{caja}</option>
+                      ))}
                     </select>
                   </div>
                 </div>

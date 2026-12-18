@@ -15,7 +15,10 @@ import {
   BRANCH_2_KEY,
   getExistingBranchKeys,
   resolveWarehouseToBranchKey,
-  getRegisterBranch
+  getRegisterBranch,
+  getSaleBranch,
+  normalizeCashRegisterDisplay,
+  isBranch2Name
 } from '@/constants';
 import { 
   getStoredSupabaseConfig, 
@@ -252,9 +255,21 @@ export const useFarmaData = () => {
 
   const [activeCashRegister, setActiveCashRegister] = useState<CashRegisterId>(() => {
     try {
-      return (localStorage.getItem('FARMA_ACTIVE_REGISTER') as CashRegisterId) || 'Caja 1';
+      const saved = (localStorage.getItem('FARMA_ACTIVE_REGISTER') as CashRegisterId) || 'Caja 1';
+      return normalizeCashRegisterDisplay(saved);
     } catch {
       return 'Caja 1';
+    }
+  });
+
+  const [activeBranch, setActiveBranch] = useState<string>(() => {
+    try {
+      const savedBranch = localStorage.getItem('FARMA_ACTIVE_BRANCH');
+      if (savedBranch) return isBranch2Name(savedBranch) ? BRANCH_2_KEY : BRANCH_1_KEY;
+      const savedReg = localStorage.getItem('FARMA_ACTIVE_REGISTER') || 'Caja 1';
+      return getRegisterBranch(savedReg);
+    } catch {
+      return BRANCH_1_KEY;
     }
   });
 
@@ -570,6 +585,32 @@ export const useFarmaData = () => {
                 try { localStorage.setItem('FARMA_MEDS', JSON.stringify(merged)); } catch {}
                 return merged;
               });
+            }
+            break;
+          }
+          case 'PURCHASE_UPDATED': {
+            if (msg.payload?.purchase) {
+              setPurchases(prev => {
+                const nextPurchases = prev.map(p => p.id === msg.payload.purchase.id ? msg.payload.purchase : p);
+                try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(nextPurchases)); } catch {}
+                return nextPurchases;
+              });
+            }
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
+            }
+            break;
+          }
+          case 'PURCHASE_DELETED': {
+            if (msg.payload?.purchaseId) {
+              setPurchases(prev => {
+                const nextPurchases = prev.filter(p => p.id !== msg.payload.purchaseId);
+                try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(nextPurchases)); } catch {}
+                return nextPurchases;
+              });
+            }
+            if (Array.isArray(msg.payload?.updatedItems)) {
+              applyMedItemsSync(msg.payload.updatedItems);
             }
             break;
           }
@@ -952,6 +993,20 @@ export const useFarmaData = () => {
             } else if (broadcastPayload?.updatedMeds) {
               setMedications(prev => mergeRemoteMedications(prev, broadcastPayload.updatedMeds));
             }
+          } else if (broadcastType === 'PURCHASE_UPDATED') {
+            if (broadcastPayload?.purchase) {
+              setPurchases(prev => prev.map(p => p.id === broadcastPayload.purchase.id ? broadcastPayload.purchase : p));
+            }
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            }
+          } else if (broadcastType === 'PURCHASE_DELETED') {
+            if (broadcastPayload?.purchaseId) {
+              setPurchases(prev => prev.filter(p => p.id !== broadcastPayload.purchaseId));
+            }
+            if (Array.isArray(broadcastPayload?.updatedItems)) {
+              applyMedItemsSync(broadcastPayload.updatedItems);
+            }
           } else if (broadcastType === 'CUSTOMER_ADDED' && broadcastPayload?.customer) {
             setCustomers(prev => prev.some(c => c.id === broadcastPayload.customer.id) ? prev : [...prev, broadcastPayload.customer]);
           } else if (broadcastType === 'STAFF_UPDATED' && Array.isArray(broadcastPayload?.staff)) {
@@ -1031,6 +1086,10 @@ export const useFarmaData = () => {
   useEffect(() => {
     try { localStorage.setItem('FARMA_ACTIVE_REGISTER', activeCashRegister); } catch {}
   }, [activeCashRegister]);
+
+  useEffect(() => {
+    try { localStorage.setItem('FARMA_ACTIVE_BRANCH', activeBranch); } catch {}
+  }, [activeBranch]);
 
   // Nota: La nube de 'medications' se sincroniza explícitamente con Pull-Merge-Push en cada mutación
   // para evitar que una PC con stock desactualizado (ej. 0) sobrescriba actualizaciones recientes.
@@ -1148,6 +1207,14 @@ export const useFarmaData = () => {
 
   const handleLogin = (user: User) => {
     setCurrentUser(user);
+    if (user.assignedRegister) {
+      setActiveCashRegister(normalizeCashRegisterDisplay(user.assignedRegister));
+    }
+    if (user.assignedBranch) {
+      setActiveBranch(isBranch2Name(user.assignedBranch) ? BRANCH_2_KEY : BRANCH_1_KEY);
+    } else if (user.assignedRegister === 'Caja 3' || user.assignedRegister === 'Caja 4') {
+      setActiveBranch(BRANCH_2_KEY);
+    }
     try { localStorage.setItem('FARMA_USER', JSON.stringify(user)); } catch {}
     // Al iniciar sesión en cualquier PC o celular, descargar el último inventario y datos de la nube
     pullAllFromSupabase().then(res => {
@@ -1242,13 +1309,18 @@ export const useFarmaData = () => {
     documentType: 'FACTURA' | 'RECIBO' = 'FACTURA',
     clientNitCi?: string,
     qrVerified?: boolean,
-    cashRegisterParam?: CashRegisterId
+    cashRegisterParam?: CashRegisterId,
+    branchNameParam?: string
   ): SaleRecord => {
     const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
     const discount = subtotal * (insurance.coveragePercent / 100);
     const total = subtotal - discount;
 
-    const assignedOrActiveRegister = cashRegisterParam || activeCashRegister || (currentUser?.assignedRegister) || 'Caja 1';
+    const rawRegister = cashRegisterParam || activeCashRegister || (currentUser?.assignedRegister) || 'Caja 1';
+    const assignedOrActiveRegister = normalizeCashRegisterDisplay(rawRegister);
+    const saleBranch = branchNameParam
+      ? (isBranch2Name(branchNameParam) ? BRANCH_2_KEY : BRANCH_1_KEY)
+      : getRegisterBranch(rawRegister, activeBranch);
     const cashierName = currentUser?.name || currentUser?.username || 'Cajero';
 
     const newSale: SaleRecord = {
@@ -1265,6 +1337,7 @@ export const useFarmaData = () => {
       userId: currentUser?.id || 'unknown',
       cashierName,
       cashRegister: assignedOrActiveRegister,
+      branchName: saleBranch,
       paymentMethod,
       status: 'COMPLETED'
     };
@@ -1294,7 +1367,6 @@ export const useFarmaData = () => {
     const nowTs = Date.now();
     const currentMedsList = latestSyncDataRef.current.medications;
     const changedMeds: Medication[] = [];
-    const saleBranch = getRegisterBranch(assignedOrActiveRegister);
 
     const updatedMeds = currentMedsList.map(med => {
       const soldItemsForMed = items.filter(item => item.medication.id === med.id);
@@ -1378,7 +1450,7 @@ export const useFarmaData = () => {
     const nowTs = Date.now();
     const currentMedsList = latestSyncDataRef.current.medications;
     const changedMeds: Medication[] = [];
-    const saleBranch = getRegisterBranch(targetSale.cashRegister);
+    const saleBranch = getSaleBranch(targetSale);
 
     const updatedMeds = currentMedsList.map(med => {
       const itemsToRestore = targetSale.items.filter(
@@ -1557,63 +1629,92 @@ export const useFarmaData = () => {
     };
   };
 
-  const applyPurchaseStockToInventory = (purchase: Purchase, nowTs: number): Medication[] => {
-    const currentMedsList = latestSyncDataRef.current.medications;
-    const changedMeds: Medication[] = [];
+  const applyPurchaseDeltaToList = (
+    medsList: Medication[],
+    purchase: Purchase,
+    direction: 1 | -1,
+    nowTs: number
+  ): { updatedMeds: Medication[]; changedMeds: Medication[] } => {
+    const changedMap = new Map<string, Medication>();
 
-    const updatedMeds = currentMedsList.map(med => {
+    const updatedMeds = medsList.map(med => {
       const matchingItems = purchase.items.filter(i => i.medicationId === med.id);
-      if (matchingItems.length > 0) {
-        const newBatches = [...(med.batches || [])];
-        const unitsPerBox = med.unitsPerBox || 1;
-        const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
-        let addedUnitsTotal = 0;
+      if (matchingItems.length === 0) return med;
 
-        matchingItems.forEach(item => {
-          const addedUnits = (item.isUnitPurchase || isUnitMed) ? item.quantity : item.quantity * unitsPerBox;
-          addedUnitsTotal += addedUnits;
-          const batchIdx = newBatches.findIndex(b => b.lotNumber === item.lotNumber);
+      let newBatches = [...(med.batches || [])];
+      const unitsPerBox = med.unitsPerBox || 1;
+      const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
+      let deltaUnitsTotal = 0;
+
+      matchingItems.forEach(item => {
+        const itemUnits = (item.isUnitPurchase || isUnitMed) ? item.quantity : item.quantity * unitsPerBox;
+        deltaUnitsTotal += itemUnits * direction;
+
+        const batchIdx = newBatches.findIndex(b => b.lotNumber === item.lotNumber);
+        if (direction === 1) {
           if (batchIdx !== -1) {
             newBatches[batchIdx] = {
               ...newBatches[batchIdx],
-              quantity: newBatches[batchIdx].quantity + addedUnits,
+              quantity: newBatches[batchIdx].quantity + itemUnits,
               expiryDate: item.expiryDate || newBatches[batchIdx].expiryDate
             };
           } else {
             newBatches.push({
               lotNumber: item.lotNumber,
               expiryDate: item.expiryDate,
-              quantity: addedUnits
+              quantity: itemUnits
             });
           }
-        });
+        } else if (batchIdx !== -1) {
+          const nextQty = Math.max(0, newBatches[batchIdx].quantity - itemUnits);
+          newBatches[batchIdx] = {
+            ...newBatches[batchIdx],
+            quantity: nextQty
+          };
+        }
+      });
 
-        const branchUpdate = buildBranchStockWithDelta(
-          med,
-          purchase.warehouseName,
-          addedUnitsTotal,
-          isUnitMed,
-          unitsPerBox
-        );
-
-        const totalUnitsFromBatches = newBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
-        const totalUnits = Math.max(branchUpdate.totalBranchUnits, totalUnitsFromBatches);
-        const totalBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
-
-        const updatedItem: Medication = {
-          ...med,
-          batches: newBatches,
-          stockBoxes: totalBoxes,
-          stockUnits: totalUnits,
-          branchStock: branchUpdate.branchStock,
-          updatedAt: nowTs
-        };
-        changedMeds.push(updatedItem);
-        return updatedItem;
+      // Prune 0-quantity batches added solely by this purchase when reverting, while keeping at least 1 batch if med had batches
+      if (direction === -1 && newBatches.length > 1) {
+        const nonZero = newBatches.filter(b => b.quantity > 0);
+        if (nonZero.length > 0) newBatches = nonZero;
       }
-      return med;
+
+      const branchUpdate = buildBranchStockWithDelta(
+        med,
+        purchase.warehouseName,
+        deltaUnitsTotal,
+        isUnitMed,
+        unitsPerBox
+      );
+
+      const totalUnitsFromBatches = newBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
+      const totalUnits = direction === 1
+        ? Math.max(branchUpdate.totalBranchUnits, totalUnitsFromBatches)
+        : branchUpdate.totalBranchUnits;
+      const totalBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
+
+      const updatedItem: Medication = {
+        ...med,
+        batches: newBatches,
+        stockBoxes: totalBoxes,
+        stockUnits: totalUnits,
+        branchStock: branchUpdate.branchStock,
+        updatedAt: nowTs
+      };
+      changedMap.set(updatedItem.id, updatedItem);
+      return updatedItem;
     });
 
+    return {
+      updatedMeds,
+      changedMeds: Array.from(changedMap.values())
+    };
+  };
+
+  const applyPurchaseStockToInventory = (purchase: Purchase, nowTs: number): Medication[] => {
+    const currentMedsList = latestSyncDataRef.current.medications;
+    const { updatedMeds, changedMeds } = applyPurchaseDeltaToList(currentMedsList, purchase, 1, nowTs);
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
     pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
@@ -1653,11 +1754,80 @@ export const useFarmaData = () => {
     try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(updatedPurchases)); } catch {}
     pushCollectionToSupabase('purchases', updatedPurchases);
 
-    // Si pasa de Pendiente a Completado, ingresar el stock al almacén asignado
-    if (targetPurchase.status === 'Pendiente' && nextStatus === 'Completado') {
-      const changedMeds = applyPurchaseStockToInventory(updatedPurchase, Date.now());
-      broadcastSyncEvent('MED_ITEMS_SYNC', { upserted: changedMeds });
+    let changedMeds: Medication[] = [];
+    const nowTs = Date.now();
+    if (targetPurchase.status !== 'Completado' && nextStatus === 'Completado') {
+      changedMeds = applyPurchaseStockToInventory(updatedPurchase, nowTs);
+    } else if (targetPurchase.status === 'Completado' && nextStatus !== 'Completado') {
+      const res = applyPurchaseDeltaToList(latestSyncDataRef.current.medications, targetPurchase, -1, nowTs);
+      changedMeds = res.changedMeds;
+      setMedications(res.updatedMeds);
+      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(res.updatedMeds)); } catch {}
+      pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: res.updatedMeds }).catch(() => {});
     }
+    broadcastSyncEvent('PURCHASE_UPDATED', { purchase: updatedPurchase, updatedItems: changedMeds });
+  };
+
+  const handleUpdatePurchase = (updatedPurchase: Purchase) => {
+    const oldPurchase = purchases.find(p => p.id === updatedPurchase.id);
+    if (!oldPurchase) return;
+
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+
+    const updatedPurchases = purchases.map(p => (p.id === updatedPurchase.id ? updatedPurchase : p));
+    setPurchases(updatedPurchases);
+    try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(updatedPurchases)); } catch {}
+    pushCollectionToSupabase('purchases', updatedPurchases);
+
+    const nowTs = Date.now();
+    let workingMeds = latestSyncDataRef.current.medications;
+    const changedById = new Map<string, Medication>();
+
+    if (oldPurchase.status === 'Completado') {
+      const rev = applyPurchaseDeltaToList(workingMeds, oldPurchase, -1, nowTs);
+      workingMeds = rev.updatedMeds;
+      rev.changedMeds.forEach(m => changedById.set(m.id, m));
+    }
+
+    if (updatedPurchase.status === 'Completado') {
+      const app = applyPurchaseDeltaToList(workingMeds, updatedPurchase, 1, nowTs);
+      workingMeds = app.updatedMeds;
+      app.changedMeds.forEach(m => changedById.set(m.id, m));
+    }
+
+    const changedMeds = Array.from(changedById.values());
+    if (changedMeds.length > 0) {
+      setMedications(workingMeds);
+      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(workingMeds)); } catch {}
+      pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: workingMeds }).catch(() => {});
+    }
+
+    broadcastSyncEvent('PURCHASE_UPDATED', { purchase: updatedPurchase, updatedItems: changedMeds });
+  };
+
+  const handleDeletePurchase = (purchaseId: string) => {
+    const targetPurchase = purchases.find(p => p.id === purchaseId);
+    if (!targetPurchase) return;
+
+    lastMutationAtRef.current = Date.now();
+    isInitialLoadedRef.current = true;
+
+    const updatedPurchases = purchases.filter(p => p.id !== purchaseId);
+    setPurchases(updatedPurchases);
+    try { localStorage.setItem('FARMA_PURCHASES', JSON.stringify(updatedPurchases)); } catch {}
+    pushCollectionToSupabase('purchases', updatedPurchases);
+
+    let changedMeds: Medication[] = [];
+    if (targetPurchase.status === 'Completado') {
+      const res = applyPurchaseDeltaToList(latestSyncDataRef.current.medications, targetPurchase, -1, Date.now());
+      changedMeds = res.changedMeds;
+      setMedications(res.updatedMeds);
+      try { localStorage.setItem('FARMA_MEDS', JSON.stringify(res.updatedMeds)); } catch {}
+      pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: res.updatedMeds }).catch(() => {});
+    }
+
+    broadcastSyncEvent('PURCHASE_DELETED', { purchaseId, updatedItems: changedMeds });
   };
 
   const handleAddMedication = (newMed: Medication) => {
@@ -2152,6 +2322,7 @@ export const useFarmaData = () => {
     discountPlans,
     currency,
     activeCashRegister,
+    activeBranch,
     businessQR,
     isOnline,
     darkMode,
@@ -2167,6 +2338,7 @@ export const useFarmaData = () => {
     handleDeleteDiscountPlan,
     setCurrency,
     setActiveCashRegister,
+    setActiveBranch,
     setBusinessQR,
     setDarkMode,
     handleLogin,
@@ -2180,6 +2352,8 @@ export const useFarmaData = () => {
     handleCompleteSale,
     handleRegisterPurchase,
     handleUpdatePurchaseStatus,
+    handleUpdatePurchase,
+    handleDeletePurchase,
     handleAddMedication,
     handleUpdateMedication,
     handleDeleteMedication,
