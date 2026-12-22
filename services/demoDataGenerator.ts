@@ -726,7 +726,9 @@ export function generateFullDemoData(): {
       stockUnits = item.isUnitOnly ? Math.max(1, minStock - 1) : stockBoxes * unitsPerBox;
     }
 
-    // Expiry date calculation
+    // Issue & Expiry date calculation
+    const issueTime = now - ((60 + (index * 5 % 180)) * dayMs);
+    const issueDateStr = new Date(issueTime).toISOString().slice(0, 10);
     let expiryDateStr = '2026-11-30';
     if (isExpired) {
       const pastTime = now - (35 * dayMs);
@@ -766,6 +768,7 @@ export function generateFullDemoData(): {
       batches: [
         {
           lotNumber,
+          issueDate: issueDateStr,
           expiryDate: expiryDateStr,
           quantity: stockUnits
         }
@@ -875,6 +878,7 @@ export function generateFullDemoData(): {
           quantity: qty1,
           costPrice: pMed1.costPriceBox!,
           lotNumber: pMed1.batches[0]?.lotNumber || 'L-24010',
+          issueDate: pMed1.batches[0]?.issueDate || purDate.toISOString().slice(0, 10),
           expiryDate: pMed1.batches[0]?.expiryDate || '2027-05-30',
           subtotal: sub1,
           isUnitPurchase: pMed1.isUnitOnly
@@ -885,6 +889,7 @@ export function generateFullDemoData(): {
           quantity: qty2,
           costPrice: pMed2.costPriceBox!,
           lotNumber: pMed2.batches[0]?.lotNumber || 'L-24011',
+          issueDate: pMed2.batches[0]?.issueDate || purDate.toISOString().slice(0, 10),
           expiryDate: pMed2.batches[0]?.expiryDate || '2027-08-30',
           subtotal: sub2,
           isUnitPurchase: pMed2.isUnitOnly

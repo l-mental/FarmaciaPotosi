@@ -1516,6 +1516,7 @@ export const useFarmaData = () => {
           } else {
             newBatches.push({
               lotNumber: item.selectedBatch || 'LOTE-DEV',
+              issueDate: new Date().toISOString().split('T')[0],
               expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().split('T')[0],
               quantity: qtyUnitsToRestore
             });
@@ -1692,16 +1693,19 @@ export const useFarmaData = () => {
         deltaUnitsTotal += itemUnits * direction;
 
         const batchIdx = newBatches.findIndex(b => b.lotNumber === item.lotNumber);
+        const fallbackIssueDate = item.issueDate || purchase.invoiceDate || purchase.registrationDate || new Date().toISOString().split('T')[0];
         if (direction === 1) {
           if (batchIdx !== -1) {
             newBatches[batchIdx] = {
               ...newBatches[batchIdx],
               quantity: newBatches[batchIdx].quantity + itemUnits,
+              issueDate: item.issueDate || newBatches[batchIdx].issueDate || fallbackIssueDate,
               expiryDate: item.expiryDate || newBatches[batchIdx].expiryDate
             };
           } else {
             newBatches.push({
               lotNumber: item.lotNumber,
+              issueDate: fallbackIssueDate,
               expiryDate: item.expiryDate,
               quantity: itemUnits
             });

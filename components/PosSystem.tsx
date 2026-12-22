@@ -795,7 +795,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 </div>
 
                 {/* Expiration and Batch Alerts Tag */}
-                <div className="mb-3">
+                <div className="mb-3 space-y-1">
                   {isExpired ? (
                     <div className="flex items-center gap-1 px-2 py-1 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-[9px] font-black">
                       <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
@@ -806,12 +806,12 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       <Clock className="w-3 h-3 text-amber-600 shrink-0" />
                       <span>VENCE PRONTO: {firstBatch?.expiryDate}</span>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 px-1">
-                      <span>Lote: {firstBatch?.lotNumber || 'N/A'}</span>
-                      <span>Venc: {firstBatch?.expiryDate || 'N/A'}</span>
-                    </div>
-                  )}
+                  ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[8px] font-bold text-slate-400 px-1">
+                    <span>Lote: {firstBatch?.lotNumber || 'N/A'}</span>
+                    <span>Emis: {firstBatch?.issueDate || 'S/F'}</span>
+                    {!isExpired && !isNearExpiry && <span>Venc: {firstBatch?.expiryDate || 'N/A'}</span>}
+                  </div>
                 </div>
                 
                 <div className="flex-1 mb-3">
@@ -1258,7 +1258,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
                           >
                             {liveMed.batches.map((b, bIdx) => (
                               <option key={`${b.lotNumber}-${bIdx}`} value={b.lotNumber}>
-                                LOTE: {b.lotNumber} ({item.isFractional ? b.quantity : Math.floor(b.quantity / (liveMed.unitsPerBox || 1))} disp.)
+                                LOTE: {b.lotNumber} · {b.issueDate ? `E:${b.issueDate} ` : ''}V:{b.expiryDate} ({item.isFractional ? b.quantity : Math.floor(b.quantity / (liveMed.unitsPerBox || 1))} disp.)
                               </option>
                             ))}
                           </select>

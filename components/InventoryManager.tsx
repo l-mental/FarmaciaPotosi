@@ -26,6 +26,7 @@ import { printCriticalInventoryReport } from '@/lib/printAlertsReport';
 import { 
   COMMON_MEDICATIONS_PRESETS, 
   generateAutoLot, 
+  getTodayISO,
   getDatePlusYears, 
   getDatePlusMonths,
   getCategoryDefaultImage,
@@ -112,6 +113,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [restockByUnit, setRestockByUnit] = useState<boolean>(false);
   const [restockWarehouse, setRestockWarehouse] = useState<string>(WAREHOUSE_SUCURSAL_1);
   const [restockLot, setRestockLot] = useState<string>('');
+  const [restockIssueDate, setRestockIssueDate] = useState<string>(() => getTodayISO());
   const [restockExpiry, setRestockExpiry] = useState<string>('');
 
   // Quick Inline Top Bar state
@@ -129,6 +131,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [quickMinStock, setQuickMinStock] = useState<number | ''>(5);
   const [quickMaxStock, setQuickMaxStock] = useState<number | ''>(50);
   const [quickLot, setQuickLot] = useState<string>(() => generateAutoLot());
+  const [quickIssueDate, setQuickIssueDate] = useState<string>(() => getTodayISO());
   const [quickExpiry, setQuickExpiry] = useState<string>(() => getDatePlusYears(2));
   const [quickSuggestionsOpen, setQuickSuggestionsOpen] = useState(false);
 
@@ -393,7 +396,19 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
 
             const catValue = (row['Categoría'] || row['Categoria'] || row['CATEGORÍA'] || Category.OTHERS) as Category;
             const lotNumber = String(row['Lote'] || row['LOTE'] || '').trim() || generateAutoLot();
-            const expiryDate = String(row['Vencimiento'] || row['VENCIMIENTO'] || '').trim() || getDatePlusYears(2);
+            const issueDate = String(
+              row['Fecha de Emisión'] ||
+              row['Fecha Emisión'] ||
+              row['Fecha de Emision'] ||
+              row['Fecha Emision'] ||
+              row['Emisión'] ||
+              row['Emision'] ||
+              row['FECHA DE EMISIÓN'] ||
+              row['EMISIÓN'] ||
+              row['EMISION'] ||
+              ''
+            ).trim() || getTodayISO();
+            const expiryDate = String(row['Fecha de Vencimiento'] || row['Vencimiento'] || row['VENCIMIENTO'] || '').trim() || getDatePlusYears(2);
             const controlledRaw = String(row['Controlado'] || row['CONTROLADO'] || '').trim().toUpperCase();
             const isControlled = controlledRaw === 'SI' || controlledRaw === 'SÍ' || controlledRaw === 'TRUE' || row['Controlado'] === true;
 
@@ -479,6 +494,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
                 batches: [
                   {
                     lotNumber,
+                    issueDate,
                     expiryDate,
                     quantity: stockUnits
                   }
@@ -595,6 +611,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
                 batches: [
                   {
                     lotNumber,
+                    issueDate,
                     expiryDate,
                     quantity: stockUnits
                   }
@@ -683,6 +700,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
               'Stock Mínimo': m.minStock,
               'Stock Máximo': m.maxStock || 50,
               'Lote': m.batches[0]?.lotNumber || '',
+              'Fecha de Emisión': m.batches[0]?.issueDate || '',
               'Vencimiento': m.batches[0]?.expiryDate || '',
               'Controlado': m.isControlled ? 'SI' : 'NO',
               'Descripción': m.description || ''
@@ -707,6 +725,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
               'Stock Mínimo': 5,
               'Stock Máximo': 50,
               'Lote': generateAutoLot(),
+              'Fecha de Emisión': getTodayISO(),
               'Vencimiento': getDatePlusYears(2),
               'Controlado': 'NO',
               'Descripción': ''
@@ -737,6 +756,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
               'Stock Mínimo': m.minStock,
               'Stock Máximo': m.maxStock || 50,
               'Lote': m.batches[0]?.lotNumber || '',
+              'Fecha de Emisión': m.batches[0]?.issueDate || '',
               'Vencimiento': m.batches[0]?.expiryDate || '',
               'Controlado': m.isControlled ? 'SI' : 'NO',
               'Descripción': m.description || ''
@@ -756,6 +776,7 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
               'Stock Mínimo': 5,
               'Stock Máximo': 50,
               'Lote': generateAutoLot(),
+              'Fecha de Emisión': getTodayISO(),
               'Vencimiento': getDatePlusYears(2),
               'Controlado': 'NO',
               'Descripción': ''
@@ -769,13 +790,13 @@ const InventoryManager: React.FC<InventoryManagerProps> = ({
       { wch: 10 }, { wch: 28 }, { wch: 22 }, { wch: 18 }, { wch: 15 },
       { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 13 }, { wch: 13 },
       { wch: 18 }, { wch: 14 }, { wch: 12 }, { wch: 15 }, { wch: 13 },
-      { wch: 13 }, { wch: 15 }, { wch: 14 }, { wch: 12 }, { wch: 25 }
+      { wch: 13 }, { wch: 15 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 25 }
     ];
 
     wsUnits['!cols'] = [
       { wch: 10 }, { wch: 28 }, { wch: 22 }, { wch: 18 }, { wch: 15 },
       { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 16 }, { wch: 13 },
-      { wch: 13 }, { wch: 15 }, { wch: 14 }, { wch: 12 }, { wch: 25 }
+      { wch: 13 }, { wch: 15 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 25 }
     ];
 
     const wb = XLSX.utils.book_new();
@@ -822,7 +843,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     isControlled: false,
     minStock: 5,
     maxStock: 50,
-    batches: [{ lotNumber: generateAutoLot(), expiryDate: getDatePlusYears(2), quantity: 200 }]
+    batches: [{ lotNumber: generateAutoLot(), issueDate: getTodayISO(), expiryDate: getDatePlusYears(2), quantity: 200 }]
   });
 
   // Check if current typed name matches an existing inventory medication
@@ -887,6 +908,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       batches: [
         {
           lotNumber: prev.batches?.[0]?.lotNumber || generateAutoLot(),
+          issueDate: prev.batches?.[0]?.issueDate || getTodayISO(),
           expiryDate: prev.batches?.[0]?.expiryDate || getDatePlusYears(2),
           quantity: currentBoxes * units
         }
@@ -1056,12 +1078,15 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     lotNumber: string,
     expiryDate: string,
     qtyToAdd: number,
-    targetMinTotalUnits: number
+    targetMinTotalUnits: number,
+    issueDate?: string
   ): Batch[] => {
     const cleanLot = lotNumber.trim();
+    const cleanIssue = (issueDate || '').trim();
     const cleanExpiry = expiryDate.trim() || getDatePlusYears(2);
     const list: Batch[] = (existingBatches || []).map(b => ({
       lotNumber: (b.lotNumber || '').trim(),
+      issueDate: b.issueDate || undefined,
       expiryDate: b.expiryDate || cleanExpiry,
       quantity: Math.max(0, Number(b.quantity) || 0)
     }));
@@ -1075,6 +1100,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         deduped[idx] = {
           ...deduped[idx],
           quantity: deduped[idx].quantity + b.quantity,
+          issueDate: deduped[idx].issueDate || b.issueDate,
           expiryDate: deduped[idx].expiryDate || b.expiryDate
         };
       } else {
@@ -1089,6 +1115,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       const matched = deduped[existingIdx];
       deduped[existingIdx] = {
         ...matched,
+        issueDate: cleanIssue || matched.issueDate,
         expiryDate: cleanExpiry || matched.expiryDate,
         quantity: matched.quantity + Math.max(0, qtyToAdd)
       };
@@ -1097,6 +1124,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     } else {
       deduped.unshift({
         lotNumber: cleanLot,
+        issueDate: cleanIssue || getTodayISO(),
         expiryDate: cleanExpiry,
         quantity: Math.max(0, qtyToAdd)
       });
@@ -1117,9 +1145,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     rawBatches: Batch[] | undefined,
     firstLot: string,
     firstExpiry: string,
-    totalUnits: number
+    totalUnits: number,
+    firstIssueDate?: string
   ): Batch[] => {
     const cleanLot = firstLot.trim();
+    const cleanIssue = (firstIssueDate || '').trim();
     const cleanExpiry = firstExpiry.trim() || getDatePlusYears(2);
     const deduped: Batch[] = [];
     const idxByLot = new Map<string, number>();
@@ -1133,16 +1163,22 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         deduped[idx] = {
           ...deduped[idx],
           quantity: deduped[idx].quantity + qty,
+          issueDate: deduped[idx].issueDate || b.issueDate || (cleanIssue || undefined),
           expiryDate: deduped[idx].expiryDate || b.expiryDate || cleanExpiry
         };
       } else {
         if (key) idxByLot.set(key, deduped.length);
-        deduped.push({ lotNumber: lot || cleanLot, expiryDate: b.expiryDate || cleanExpiry, quantity: qty });
+        deduped.push({
+          lotNumber: lot || cleanLot,
+          issueDate: b.issueDate || (cleanIssue || undefined),
+          expiryDate: b.expiryDate || cleanExpiry,
+          quantity: qty
+        });
       }
     }
 
     if (deduped.length === 0) {
-      return [{ lotNumber: cleanLot, expiryDate: cleanExpiry, quantity: totalUnits }];
+      return [{ lotNumber: cleanLot, issueDate: cleanIssue || getTodayISO(), expiryDate: cleanExpiry, quantity: totalUnits }];
     }
 
     // Ensure the edited primary batch is at index 0
@@ -1150,9 +1186,9 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     const existingPrimaryIdx = primaryKey && idxByLot.has(primaryKey) ? idxByLot.get(primaryKey)! : 0;
     if (existingPrimaryIdx > 0) {
       const [primary] = deduped.splice(existingPrimaryIdx, 1);
-      deduped.unshift({ ...primary, lotNumber: cleanLot, expiryDate: cleanExpiry });
+      deduped.unshift({ ...primary, lotNumber: cleanLot, issueDate: cleanIssue || primary.issueDate, expiryDate: cleanExpiry });
     } else {
-      deduped[0] = { ...deduped[0], lotNumber: cleanLot, expiryDate: cleanExpiry };
+      deduped[0] = { ...deduped[0], lotNumber: cleanLot, issueDate: cleanIssue || deduped[0].issueDate, expiryDate: cleanExpiry };
     }
 
     const otherBatchesUnits = deduped.slice(1).reduce((sum, b) => sum + (b.quantity || 0), 0);
@@ -1160,13 +1196,14 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       deduped[0] = {
         ...deduped[0],
         lotNumber: cleanLot,
+        issueDate: cleanIssue || deduped[0].issueDate,
         expiryDate: cleanExpiry,
         quantity: totalUnits - otherBatchesUnits
       };
       return deduped;
     }
 
-    return [{ lotNumber: cleanLot, expiryDate: cleanExpiry, quantity: totalUnits }];
+    return [{ lotNumber: cleanLot, issueDate: cleanIssue || deduped[0].issueDate || getTodayISO(), expiryDate: cleanExpiry, quantity: totalUnits }];
   };
 
   const applyTotalChangeToBranchStock = (
@@ -1260,7 +1297,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       isControlled: false,
       minStock: unitOnlyMode ? 3 : 5,
       maxStock: 50,
-      batches: [{ lotNumber: generateAutoLot(), expiryDate: getDatePlusYears(2), quantity: initUnits }]
+      batches: [{ lotNumber: generateAutoLot(), issueDate: getTodayISO(), expiryDate: getDatePlusYears(2), quantity: initUnits }]
     });
     setIsModalOpen(true);
   };
@@ -1308,7 +1345,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       profitMarginUnitPercent: profitUnit,
       priceUnit: unitSell,
       maxStock: med.maxStock || 50,
-      batches: med.batches && med.batches.length > 0 ? med.batches : [{ lotNumber: generateAutoLot(), expiryDate: getDatePlusYears(2), quantity: totalInitUnits }]
+      batches: med.batches && med.batches.length > 0 ? med.batches : [{ lotNumber: generateAutoLot(), issueDate: getTodayISO(), expiryDate: getDatePlusYears(2), quantity: totalInitUnits }]
     });
     setIsModalOpen(true);
   };
@@ -1325,6 +1362,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     setRestockWarehouse(warehouseFilter === 'SUCURSAL_2' ? WAREHOUSE_SUCURSAL_2 : WAREHOUSE_SUCURSAL_1);
     setRestockBoxes(unitOnly ? 20 : 5);
     setRestockLot(generateAutoLot());
+    setRestockIssueDate(getTodayISO());
     setRestockExpiry(getDatePlusYears(2));
   };
 
@@ -1341,6 +1379,10 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     }
     if (!restockExpiry) {
       alert('La fecha de vencimiento es obligatoria.');
+      return;
+    }
+    if (restockIssueDate && restockIssueDate > restockExpiry) {
+      alert('La fecha de emisión no puede ser posterior a la fecha de vencimiento.');
       return;
     }
 
@@ -1376,7 +1418,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       stockBoxes: newStockBoxes,
       stockUnits: newTotalUnits,
       branchStock: updatedBranchStock,
-      batches: mergeOrPrependBatch(liveRestockMed.batches, restockLot.trim(), restockExpiry, unitsAdded, newTotalUnits),
+      batches: mergeOrPrependBatch(liveRestockMed.batches, restockLot.trim(), restockExpiry, unitsAdded, newTotalUnits, restockIssueDate || getTodayISO()),
       updatedAt: Math.max(Date.now(), (liveRestockMed.updatedAt || 0) + 1)
     };
 
@@ -1397,8 +1439,9 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       return;
     }
 
-    // Validation: Lote and Vencimiento
+    // Validation: Lote, Emisión and Vencimiento
     const firstLot = formData.batches?.[0]?.lotNumber?.trim();
+    const firstIssueDate = formData.batches?.[0]?.issueDate?.trim() || '';
     const firstExpiry = formData.batches?.[0]?.expiryDate?.trim();
 
     if (!firstLot) {
@@ -1408,6 +1451,11 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
 
     if (!firstExpiry) {
       alert('Error: La Fecha de Vencimiento del lote es obligatoria.');
+      return;
+    }
+
+    if (firstIssueDate && firstIssueDate > firstExpiry) {
+      alert('Error: La Fecha de Emisión no puede ser posterior a la Fecha de Vencimiento.');
       return;
     }
 
@@ -1444,7 +1492,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       nextB2Units = editBranchTarget === 2 ? totalUnits : 0;
     }
 
-    const finalBatches = reconcileBatchesToTotal(formData.batches, firstLot, firstExpiry, totalUnits);
+    const finalBatches = reconcileBatchesToTotal(formData.batches, firstLot, firstExpiry, totalUnits, firstIssueDate);
 
     // Check if adding and it already exists
     if (!editingMed && matchedExistingMedInModal) {
@@ -1486,7 +1534,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
           stockBoxes: newBoxes,
           stockUnits: newTotalUnits,
           branchStock: updatedBranchStock,
-          batches: mergeOrPrependBatch(liveExisting.batches, firstLot, firstExpiry, totalUnits, newTotalUnits),
+          batches: mergeOrPrependBatch(liveExisting.batches, firstLot, firstExpiry, totalUnits, newTotalUnits, firstIssueDate),
           updatedAt: Math.max(Date.now(), (liveExisting.updatedAt || 0) + 1)
         };
         onUpdate(updatedMed);
@@ -1614,7 +1662,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
       isControlled: false,
       minStock: keepUnitOnly ? 3 : 5,
       maxStock: 50,
-      batches: [{ lotNumber: generateAutoLot(), expiryDate: getDatePlusYears(2), quantity: nextUnits }]
+      batches: [{ lotNumber: generateAutoLot(), issueDate: getTodayISO(), expiryDate: getDatePlusYears(2), quantity: nextUnits }]
     });
   };
 
@@ -1651,7 +1699,12 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
           ? quickProfitUnitPercent
           : (costPriceUnit > 0 ? parseFloat((((priceUnit - costPriceUnit) / costPriceUnit) * 100).toFixed(1)) : profitMarginPercent));
     const lot = quickLot.trim() || generateAutoLot();
+    const issueDate = quickIssueDate || getTodayISO();
     const expiry = quickExpiry || getDatePlusYears(2);
+    if (issueDate && expiry && issueDate > expiry) {
+      alert('La fecha de emisión no puede ser posterior a la fecha de vencimiento.');
+      return;
+    }
 
     // If matches existing medication, restock it directly in the selected warehouse
     if (matchedExistingMedInQuickBar) {
@@ -1687,7 +1740,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         stockBoxes: newStockBoxes,
         stockUnits: newTotalUnits,
         branchStock: updatedBranchStock,
-        batches: mergeOrPrependBatch(liveMatched.batches, lot, expiry, units, newTotalUnits),
+        batches: mergeOrPrependBatch(liveMatched.batches, lot, expiry, units, newTotalUnits, issueDate),
         updatedAt: Math.max(Date.now(), (liveMatched.updatedAt || 0) + 1)
       };
       onUpdate(updatedMed);
@@ -1729,6 +1782,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
         batches: [
           {
             lotNumber: lot,
+            issueDate,
             expiryDate: expiry,
             quantity: units
           }
@@ -1743,6 +1797,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
     setQuickPriceBox(35);
     setQuickBoxes(isUnitOnly ? 20 : 10);
     setQuickLot(generateAutoLot());
+    setQuickIssueDate(getTodayISO());
     setQuickExpiry(getDatePlusYears(2));
   };
 
@@ -2256,6 +2311,16 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-1 flex items-center flex-wrap gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500">Emisión:</span>
+                    <input
+                      type="date"
+                      value={quickIssueDate}
+                      onChange={(e) => setQuickIssueDate(e.target.value)}
+                      className="flex-1 sm:flex-none px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 outline-none"
+                      title="Fecha de emisión del lote"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 flex items-center flex-wrap gap-1.5">
                     <span className="text-[10px] font-bold text-slate-500">Vence:</span>
                     <button
                       type="button"
@@ -2582,6 +2647,9 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
                         <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                           Lote: {med.batches[0]?.lotNumber || 'S/L'}
+                        </span>
+                        <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                          Emisión: {med.batches[0]?.issueDate || 'S/F'}
                         </span>
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded border ${expiryInfo.badgeClass}`}>
                           {expiryInfo.detail} ({med.batches[0]?.expiryDate || 'S/F'})
@@ -3687,17 +3755,17 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                       )}
                     </div>
 
-                    {/* Step 3: Lote y Vencimiento Express (Requisitos Obligatorios Simplificados al Máximo) */}
+                    {/* Step 3: Lote, Fecha de Emisión y Vencimiento Express */}
                     <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                           <Tag className="w-3.5 h-3.5 text-purple-600" />
-                          Lote y Fecha de Vencimiento *
+                          Lote, Fecha de Emisión y Vencimiento *
                         </span>
                         <span className="text-[10px] text-purple-700 font-bold">Generado automáticamente</span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {/* Lote input with auto-generate button */}
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 block mb-1">
@@ -3709,7 +3777,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               required
                               value={formData.batches?.[0]?.lotNumber || ''}
                               onChange={(e) => {
-                                const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                                const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                                 b[0] = { ...b[0], lotNumber: e.target.value };
                                 setFormData({ ...formData, batches: b });
                               }}
@@ -3719,7 +3787,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               type="button"
                               onClick={() => {
                                 const newLot = generateAutoLot();
-                                const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                                const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                                 b[0] = { ...b[0], lotNumber: newLot };
                                 setFormData({ ...formData, batches: b });
                               }}
@@ -3729,6 +3797,23 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                               <RefreshCw className="w-3.5 h-3.5" />
                             </button>
                           </div>
+                        </div>
+
+                        {/* Issue date */}
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                            Fecha de Emisión:
+                          </label>
+                          <input
+                            type="date"
+                            value={formData.batches?.[0]?.issueDate || ''}
+                            onChange={(e) => {
+                              const b = [...(formData.batches || [{ lotNumber: '', issueDate: '', expiryDate: '', quantity: 0 }])];
+                              b[0] = { ...b[0], issueDate: e.target.value };
+                              setFormData({ ...formData, batches: b });
+                            }}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-500"
+                          />
                         </div>
 
                         {/* Expiry with quick shortcuts */}
@@ -3741,7 +3826,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                             required
                             value={formData.batches?.[0]?.expiryDate || ''}
                             onChange={(e) => {
-                              const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                              const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                               b[0] = { ...b[0], expiryDate: e.target.value };
                               setFormData({ ...formData, batches: b });
                             }}
@@ -3763,7 +3848,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                             key={shortcut.label}
                             type="button"
                             onClick={() => {
-                              const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                              const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                               b[0] = { ...b[0], expiryDate: shortcut.date };
                               setFormData({ ...formData, batches: b });
                             }}
@@ -4114,15 +4199,25 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                     {/* Lotes in Detailed Mode */}
                     <div className="space-y-2">
                       <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
-                        Lote y Vencimiento
+                        Lote, Fecha de Emisión y Vencimiento
                       </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                         <InputGroup 
                           label="N° Lote *" 
                           value={formData.batches?.[0]?.lotNumber} 
                           onChange={v => {
-                            const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                            const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                             b[0] = { ...b[0], lotNumber: v };
+                            setFormData({ ...formData, batches: b });
+                          }} 
+                        />
+                        <InputGroup 
+                          label="Fecha de Emisión" 
+                          type="date"
+                          value={formData.batches?.[0]?.issueDate || ''} 
+                          onChange={v => {
+                            const b = [...(formData.batches || [{ lotNumber: '', issueDate: '', expiryDate: '', quantity: 0 }])];
+                            b[0] = { ...b[0], issueDate: v };
                             setFormData({ ...formData, batches: b });
                           }} 
                         />
@@ -4131,7 +4226,7 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                           type="date"
                           value={formData.batches?.[0]?.expiryDate} 
                           onChange={v => {
-                            const b = [...(formData.batches || [{ lotNumber: '', expiryDate: '', quantity: 0 }])];
+                            const b = [...(formData.batches || [{ lotNumber: '', issueDate: getTodayISO(), expiryDate: '', quantity: 0 }])];
                             b[0] = { ...b[0], expiryDate: v };
                             setFormData({ ...formData, batches: b });
                           }} 
@@ -4327,31 +4422,44 @@ type MedFormData = Omit<Partial<Medication>, 'minStock' | 'maxStock' | 'stockBox
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-1">
-                    Fecha de Vencimiento:
-                  </label>
-                  <input
-                    type="date"
-                    value={restockExpiry}
-                    onChange={(e) => setRestockExpiry(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <div className="flex gap-1.5 mt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setRestockExpiry(getDatePlusYears(1))}
-                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
-                    >
-                      +1 Año
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRestockExpiry(getDatePlusYears(2))}
-                      className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded text-[10px] font-bold"
-                    >
-                      +2 Años
-                    </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-1">
+                      Fecha de Emisión:
+                    </label>
+                    <input
+                      type="date"
+                      value={restockIssueDate}
+                      onChange={(e) => setRestockIssueDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-1">
+                      Fecha de Vencimiento:
+                    </label>
+                    <input
+                      type="date"
+                      value={restockExpiry}
+                      onChange={(e) => setRestockExpiry(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <div className="flex gap-1.5 mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setRestockExpiry(getDatePlusYears(1))}
+                        className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                      >
+                        +1 Año
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRestockExpiry(getDatePlusYears(2))}
+                        className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded text-[10px] font-bold"
+                      >
+                        +2 Años
+                      </button>
+                    </div>
                   </div>
                 </div>
 

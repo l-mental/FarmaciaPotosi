@@ -85,7 +85,7 @@ export const usePeriodicAlerts = (medications: Medication[]) => {
       expired.forEach(m => {
         items.push({
           name: m.name || 'Producto',
-          detail: `Producto Vencido (Lote: ${m.batches?.[0]?.lotNumber || 'S/L'})`,
+          detail: `Producto Vencido (Lote: ${m.batches?.[0]?.lotNumber || 'S/L'} • Emis: ${m.batches?.[0]?.issueDate || 'S/F'})`,
           type: 'EXPIRED'
         });
       });

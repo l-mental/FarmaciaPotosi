@@ -85,6 +85,7 @@ export const canUserEditInventory = (user: User | null | undefined): boolean => 
 
 export interface Batch {
   lotNumber: string;
+  issueDate?: string;
   expiryDate: string;
   quantity: number;
 }
@@ -240,6 +241,7 @@ export interface PurchaseItem {
   quantity: number;
   costPrice: number;
   lotNumber: string;
+  issueDate?: string;
   expiryDate: string;
   subtotal: number;
   isUnitPurchase?: boolean;

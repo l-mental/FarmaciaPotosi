@@ -256,7 +256,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                             <p className="font-black text-slate-900 leading-tight truncate">{m.name}</p>
                           </div>
                           <p className="text-[10px] text-rose-800 font-bold mt-0.5">
-                            Lote: {m.batches[0]?.lotNumber || 'S/L'} • Venció: {m.batches[0]?.expiryDate}
+                            Lote: {m.batches[0]?.lotNumber || 'S/L'} • Emis: {m.batches[0]?.issueDate || 'S/F'} • Venció: {m.batches[0]?.expiryDate}
                           </p>
                         </div>
                         <span className="px-2 py-0.5 bg-rose-600 text-white rounded-lg font-black text-[9px] uppercase whitespace-nowrap shrink-0">
@@ -274,7 +274,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                             <p className="font-black text-slate-900 leading-tight truncate">{m.name}</p>
                           </div>
                           <p className="text-[10px] text-amber-800 font-bold mt-0.5">
-                            Lote: {m.batches[0]?.lotNumber || 'S/L'} • Vence: {m.batches[0]?.expiryDate}
+                            Lote: {m.batches[0]?.lotNumber || 'S/L'} • Emis: {m.batches[0]?.issueDate || 'S/F'} • Vence: {m.batches[0]?.expiryDate}
                           </p>
                         </div>
                         <span className="px-2 py-0.5 bg-amber-400 text-slate-900 rounded-lg font-black text-[9px] uppercase whitespace-nowrap shrink-0">

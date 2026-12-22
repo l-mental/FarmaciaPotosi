@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { Category, Medication } from '@/types';
-import { getCategoryDefaultImage, getDatePlusYears } from './commonMeds';
+import { getCategoryDefaultImage, getDatePlusYears, getTodayISO } from './commonMeds';
 import { VADEMECUM_RAW_CATALOG, VademecumItemRaw } from './vademecumData';
 
 export interface ParsedExcelSheet {
@@ -17,6 +17,8 @@ export interface ColumnMapping {
   stockCol: number; // -1 if none
   categoryCol: number; // -1 if none
   unitsPerBoxCol: number; // -1 if none
+  issueDateCol?: number; // -1 or undefined if none
+  expiryDateCol?: number; // -1 or undefined if none
 }
 
 export interface SimpleImportOptions {
@@ -125,7 +127,12 @@ const HEADER_EXACT_TOKENS = new Set([
   'unidades por caja',
   'unidades x caja',
   'lote',
+  'fecha de emision',
+  'fecha emision',
+  'emision',
   'vencimiento',
+  'fecha de vencimiento',
+  'fecha vencimiento',
   'tipo',
   'presentacion',
   'controlado'
@@ -164,7 +171,12 @@ export const isFullTemplateSheet = (row0: string[]): boolean => {
       '% ganancia caja',
       'ganancia caja',
       'lote',
-      'vencimiento'
+      'fecha de emision',
+      'fecha emision',
+      'emision',
+      'vencimiento',
+      'fecha de vencimiento',
+      'fecha vencimiento'
     ].includes(c)
   ).length;
 
@@ -179,7 +191,9 @@ export const autoDetectColumns = (rows: string[][], hasHeader: boolean): ColumnM
     costCol: -1,
     stockCol: -1,
     categoryCol: -1,
-    unitsPerBoxCol: -1
+    unitsPerBoxCol: -1,
+    issueDateCol: -1,
+    expiryDateCol: -1
   };
 
   if (!rows || rows.length === 0) return mapping;
@@ -206,6 +220,10 @@ export const autoDetectColumns = (rows: string[][], hasHeader: boolean): ColumnM
         mapping.categoryCol = idx;
       } else if (mapping.unitsPerBoxCol === -1 && (h.includes('unidades por caja') || h.includes('unidades x caja') || h === 'uxc')) {
         mapping.unitsPerBoxCol = idx;
+      } else if ((mapping.issueDateCol === undefined || mapping.issueDateCol === -1) && (h.includes('emision') || h.includes('elaboracion') || h.includes('fabricacion'))) {
+        mapping.issueDateCol = idx;
+      } else if ((mapping.expiryDateCol === undefined || mapping.expiryDateCol === -1) && (h.includes('vencimiento') || h.includes('caducidad') || h === 'exp' || h === 'vto')) {
+        mapping.expiryDateCol = idx;
       }
     });
 
@@ -345,6 +363,7 @@ export const buildMedicationsFromSimpleExcel = (
 ): Medication[] => {
   const result: Medication[] = [];
   const seenKeys = new Set<string>();
+  const defaultIssueDate = getTodayISO();
   const defaultExpiry = getDatePlusYears(2);
   const baseBatchPrefix = `EX${new Date().getFullYear().toString().slice(-2)}`;
   let counter = 0;
@@ -444,6 +463,14 @@ export const buildMedicationsFromSimpleExcel = (
       const stockUnits = isUnitOnly ? initialQty : initialQty * unitsPerBox;
 
       const lotNumber = `${baseBatchPrefix}-${String(counter).padStart(4, '0')}`;
+      const mappedIssueDate =
+        options.mapping.issueDateCol !== undefined && options.mapping.issueDateCol >= 0
+          ? (row[options.mapping.issueDateCol] || '').trim()
+          : '';
+      const mappedExpiryDate =
+        options.mapping.expiryDateCol !== undefined && options.mapping.expiryDateCol >= 0
+          ? (row[options.mapping.expiryDateCol] || '').trim()
+          : '';
 
       result.push({
         id: `imp_${Date.now().toString(36)}_${counter}`,
@@ -475,7 +502,8 @@ export const buildMedicationsFromSimpleExcel = (
         batches: [
           {
             lotNumber,
-            expiryDate: defaultExpiry,
+            issueDate: mappedIssueDate || defaultIssueDate,
+            expiryDate: mappedExpiryDate || defaultExpiry,
             quantity: stockUnits
           }
         ]

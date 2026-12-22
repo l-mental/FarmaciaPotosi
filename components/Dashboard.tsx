@@ -149,6 +149,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-xs font-black text-rose-600">{med.batches[0]?.expiryDate}</p>
+                    <p className="text-[9px] font-bold text-slate-500">Emis: {med.batches[0]?.issueDate || 'S/F'}</p>
                     <p className="text-[9px] font-bold text-slate-400">Lote: {med.batches[0]?.lotNumber}</p>
                   </div>
                 </div>
@@ -192,6 +193,7 @@ const Dashboard: React.FC<DashboardProps> = ({ medications, currencySymbol, sale
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-xs font-black text-amber-700">{med.batches[0]?.expiryDate}</p>
+                    <p className="text-[9px] font-bold text-slate-500">Emis: {med.batches[0]?.issueDate || 'S/F'}</p>
                     <p className="text-[9px] font-bold text-slate-400">Lote: {med.batches[0]?.lotNumber}</p>
                   </div>
                 </div>

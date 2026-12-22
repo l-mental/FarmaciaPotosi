@@ -9,6 +9,7 @@ export interface CriticalInventoryItem {
   laboratory?: string;
   category?: string;
   lotNumber?: string;
+  issueDate?: string;
   expiryDate?: string;
   daysToExpiry?: number | null;
   stockBoxes: number;
@@ -62,6 +63,7 @@ export const getCriticalItems = (medications: Medication[]): {
         laboratory: m.laboratory,
         category: m.category,
         lotNumber: primaryBatch?.lotNumber || 'S/L',
+        issueDate: primaryBatch?.issueDate || 'S/F',
         expiryDate: expStr || 'S/F',
         daysToExpiry: days,
         stockBoxes: m.stockBoxes,
@@ -78,6 +80,7 @@ export const getCriticalItems = (medications: Medication[]): {
         laboratory: m.laboratory,
         category: m.category,
         lotNumber: primaryBatch?.lotNumber || 'S/L',
+        issueDate: primaryBatch?.issueDate || 'S/F',
         expiryDate: expStr || 'S/F',
         daysToExpiry: days,
         stockBoxes: m.stockBoxes,
@@ -96,6 +99,7 @@ export const getCriticalItems = (medications: Medication[]): {
         laboratory: m.laboratory,
         category: m.category,
         lotNumber: primaryBatch?.lotNumber || 'S/L',
+        issueDate: primaryBatch?.issueDate || 'S/F',
         expiryDate: expStr || 'S/F',
         daysToExpiry: days,
         stockBoxes: m.stockBoxes,
@@ -382,11 +386,12 @@ export const printCriticalInventoryReport = (
         <table>
           <thead>
             <tr>
-              <th style="width: 28%;">Medicamento</th>
-              <th style="width: 22%;">Principio Activo</th>
-              <th style="width: 14%;">Laboratorio</th>
-              <th style="width: 12%;">N° Lote</th>
-              <th style="width: 12%;">Venció</th>
+              <th style="width: 24%;">Medicamento</th>
+              <th style="width: 18%;">Principio Activo</th>
+              <th style="width: 13%;">Laboratorio</th>
+              <th style="width: 11%;">N° Lote</th>
+              <th style="width: 11%;">Emisión</th>
+              <th style="width: 11%;">Venció</th>
               <th style="width: 12%; text-align: right;">Stock Físico</th>
             </tr>
           </thead>
@@ -397,6 +402,7 @@ export const printCriticalInventoryReport = (
                 <td>${item.genericName || '-'}</td>
                 <td>${item.laboratory || '-'}</td>
                 <td><code style="font-size: 9px; font-weight: bold;">${item.lotNumber}</code></td>
+                <td>${item.issueDate || 'S/F'}</td>
                 <td><span class="pill pill-danger">${item.expiryDate}</span></td>
                 <td style="text-align: right; font-weight: bold; color: #e11d48;">
                   ${item.stockBoxes} cjs (${item.stockUnits} uds)
@@ -418,12 +424,13 @@ export const printCriticalInventoryReport = (
         <table>
           <thead>
             <tr>
-              <th style="width: 28%;">Medicamento</th>
-              <th style="width: 22%;">Principio Activo</th>
-              <th style="width: 14%;">Laboratorio</th>
-              <th style="width: 12%;">N° Lote</th>
+              <th style="width: 24%;">Medicamento</th>
+              <th style="width: 18%;">Principio Activo</th>
+              <th style="width: 13%;">Laboratorio</th>
+              <th style="width: 11%;">N° Lote</th>
+              <th style="width: 11%;">Emisión</th>
               <th style="width: 12%;">Vence en</th>
-              <th style="width: 12%; text-align: right;">Stock Actual</th>
+              <th style="width: 11%; text-align: right;">Stock Actual</th>
             </tr>
           </thead>
           <tbody>
@@ -433,6 +440,7 @@ export const printCriticalInventoryReport = (
                 <td>${item.genericName || '-'}</td>
                 <td>${item.laboratory || '-'}</td>
                 <td><code style="font-size: 9px; font-weight: bold;">${item.lotNumber}</code></td>
+                <td>${item.issueDate || 'S/F'}</td>
                 <td><span class="pill pill-short">${item.expiryDate} (${item.daysToExpiry !== null ? item.daysToExpiry + 'd' : ''})</span></td>
                 <td style="text-align: right; font-weight: bold; color: #854d0e;">
                   ${item.stockBoxes} cjs
@@ -575,7 +583,7 @@ export const downloadCriticalInventoryPDF = (
     y += 6;
   } else {
     expired.slice(0, 20).forEach(m => {
-      doc.text(`• ${m.name} | Lote: ${m.lotNumber} | Vto: ${m.expiryDate} | Stock: ${m.stockBoxes} cjs`, 15, y);
+      doc.text(`• ${m.name} | Lote: ${m.lotNumber} | Emis: ${m.issueDate || 'S/F'} | Vto: ${m.expiryDate} | Stock: ${m.stockBoxes} cjs`, 15, y);
       y += 4.5;
     });
     y += 4;

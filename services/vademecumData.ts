@@ -436,6 +436,7 @@ export const generateVademecumMedications = (
     const b2Units = isUnitOnly ? 15 : 10 * unitsPerBox;
 
     const lotNumber = makeAutoLot();
+    const issueDate = new Date().toISOString().slice(0, 10);
     const expiryDate = makeDatePlusYears(2);
 
     return {
@@ -466,6 +467,7 @@ export const generateVademecumMedications = (
       batches: [
         {
           lotNumber,
+          issueDate,
           expiryDate,
           quantity: stockUnits
         }

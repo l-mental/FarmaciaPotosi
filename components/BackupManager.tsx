@@ -177,7 +177,9 @@ const BackupManager: React.FC<BackupManagerProps> = ({
         StockUnidades: m.stockUnits,
         StockMinimo: m.minStock,
         Controlado: m.isControlled ? 'SI' : 'NO',
-        Lotes: (m.batches || []).map((b) => `${b.lotNumber} (${b.expiryDate}: ${b.quantity} uds)`).join(' | ')
+        Lotes: (m.batches || [])
+          .map((b) => `${b.lotNumber} (Emis: ${b.issueDate || 'S/F'} | Venc: ${b.expiryDate}: ${b.quantity} uds)`)
+          .join(' | ')
       }));
       XLSX.utils.book_append_sheet(
         wb,

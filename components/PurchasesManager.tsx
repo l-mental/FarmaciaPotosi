@@ -33,6 +33,7 @@ interface PurchaseItemDraft {
   quantity: number | '';
   costPrice: number | '';
   lotNumber: string;
+  issueDate: string;
   expiryDate: string;
   isUnitPurchase: boolean;
 }
@@ -112,11 +113,12 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     invoiceDate: getTodayISO()
   });
 
-  const createEmptyItemDraft = (): PurchaseItemDraft => ({
+  const createEmptyItemDraft = (defaultIssueDate?: string): PurchaseItemDraft => ({
     medicationId: '',
     quantity: 1,
     costPrice: '',
     lotNumber: '',
+    issueDate: defaultIssueDate || getTodayISO(),
     expiryDate: '',
     isUnitPurchase: true
   });
@@ -147,7 +149,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       invoiceDate: toInputDateValue(purchase.invoiceDate || purchase.registrationDate || purchase.timestamp),
       items: (purchase.items || []).map(it => ({ ...it }))
     });
-    setNewItem(createEmptyItemDraft());
+    setNewItem(createEmptyItemDraft(toInputDateValue(purchase.invoiceDate || purchase.registrationDate || purchase.timestamp)));
     setSelectedPurchase(null);
     setIsFormOpen(true);
   };
@@ -179,6 +181,12 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
     const medication = medications.find(m => m.id === newItem.medicationId);
     if (!medication) return;
 
+    const resolvedIssueDate = newItem.issueDate || newPurchase.invoiceDate || getTodayISO();
+    if (resolvedIssueDate && newItem.expiryDate && resolvedIssueDate > newItem.expiryDate) {
+      alert('La Fecha de Emisión del lote no puede ser posterior a la Fecha de Vencimiento.');
+      return;
+    }
+
     const subtotal = parseFloat((qtyNum * costNum).toFixed(2));
     const item: PurchaseItem = {
       medicationId: medication.id,
@@ -186,6 +194,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       quantity: qtyNum,
       costPrice: parseFloat(costNum.toFixed(2)),
       lotNumber: newItem.lotNumber.trim(),
+      issueDate: resolvedIssueDate,
       expiryDate: newItem.expiryDate,
       subtotal,
       isUnitPurchase: Boolean(newItem.isUnitPurchase || medication.isUnitOnly || medication.unitsPerBox === 1)
@@ -203,7 +212,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
       };
     });
 
-    setNewItem(createEmptyItemDraft());
+    setNewItem(createEmptyItemDraft(newPurchase.invoiceDate || getTodayISO()));
   };
 
   const handleUpdateDraftItemField = (
@@ -1159,7 +1168,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     );
                   })()}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
                     <div className="space-y-1">
                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Nº Lote</label>
                       <input
@@ -1167,6 +1176,15 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         placeholder="Ej: LOTE-882"
                         value={newItem.lotNumber}
                         onChange={e => setNewItem({ ...newItem, lotNumber: e.target.value })}
+                        className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Fecha de Emisión</label>
+                      <input
+                        type="date"
+                        value={newItem.issueDate}
+                        onChange={e => setNewItem({ ...newItem, issueDate: e.target.value })}
                         className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
                       />
                     </div>
@@ -1191,7 +1209,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">Stock Actual (A1 / A2)</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">Cant.</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-right">Costo</th>
-                        <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Lote/Venc.</th>
+                        <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Lote / Emisión / Venc.</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-right">Subtotal</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center"></th>
                       </tr>
@@ -1254,8 +1272,10 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                                 />
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-[10px] text-slate-500">
-                              {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
+                            <td className="px-4 py-3 text-[10px] text-slate-500 leading-tight">
+                              <div className="font-black text-slate-700">{item.lotNumber}</div>
+                              <div>Emis: {item.issueDate || 'S/F'}</div>
+                              <div>Venc: {item.expiryDate}</div>
                             </td>
                             <td className="px-4 py-3 text-xs text-right text-blue-600 font-mono tabular-nums">
                               {currencySymbol} {formatMoney(item.subtotal)}
@@ -1385,7 +1405,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                             <div className="min-w-0">
                               <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
                               <p className="text-[10px] text-slate-400 font-bold">
-                                Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} · Costo: {currencySymbol} {formatMoney(item.costPrice)} | Lote: {item.lotNumber}
+                                Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} · Costo: {currencySymbol} {formatMoney(item.costPrice)} | Lote: {item.lotNumber} | Emis: {item.issueDate || 'S/F'} | Venc: {item.expiryDate}
                               </p>
                               {liveMed && (
                                 <div className="flex flex-wrap items-center gap-1 mt-1">
