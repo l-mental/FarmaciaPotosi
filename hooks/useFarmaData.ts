@@ -336,8 +336,10 @@ export const useFarmaData = () => {
     const existing = med.branchStock && typeof med.branchStock === 'object' ? { ...med.branchStock } : {};
     const { branch1Key, branch2Key } = getExistingBranchKeys(existing);
 
-    const b1UnitsInitial = existing[branch1Key]?.units ?? (med.stockUnits || 0);
     const b2UnitsInitial = existing[branch2Key]?.units ?? 0;
+    const b1UnitsInitial = existing[branch1Key]?.units !== undefined
+      ? existing[branch1Key].units
+      : Math.max(0, (med.stockUnits || 0) - b2UnitsInitial);
 
     const normalized: Record<string, { boxes: number; units: number }> = {
       ...existing,
@@ -489,11 +491,14 @@ export const useFarmaData = () => {
       localFallback: params.localNext
     }).then(res => {
       if (res.success && Array.isArray(res.merged)) {
-        const currentStr = JSON.stringify(latestSyncDataRef.current.medications);
-        const mergedStr = JSON.stringify(res.merged);
+        const latestLocal = latestSyncDataRef.current.medications;
+        const safeMerged = mergeRemoteMedications(latestLocal, res.merged);
+        const currentStr = JSON.stringify(latestLocal);
+        const mergedStr = JSON.stringify(safeMerged);
         if (currentStr !== mergedStr) {
           isApplyingRemoteRef.current = true;
-          setMedications(res.merged);
+          latestSyncDataRef.current.medications = safeMerged;
+          setMedications(safeMerged);
           try { localStorage.setItem('FARMA_MEDS', mergedStr); } catch {}
           setTimeout(() => { isApplyingRemoteRef.current = false; }, 350);
         }
@@ -1214,6 +1219,8 @@ export const useFarmaData = () => {
       setActiveBranch(isBranch2Name(user.assignedBranch) ? BRANCH_2_KEY : BRANCH_1_KEY);
     } else if (user.assignedRegister === 'Caja 3' || user.assignedRegister === 'Caja 4') {
       setActiveBranch(BRANCH_2_KEY);
+    } else {
+      setActiveBranch(BRANCH_1_KEY);
     }
     try { localStorage.setItem('FARMA_USER', JSON.stringify(user)); } catch {}
     // Al iniciar sesión en cualquier PC o celular, descargar el último inventario y datos de la nube
@@ -1321,6 +1328,17 @@ export const useFarmaData = () => {
     const saleBranch = branchNameParam
       ? (isBranch2Name(branchNameParam) ? BRANCH_2_KEY : BRANCH_1_KEY)
       : getRegisterBranch(rawRegister, activeBranch);
+
+    if (currentUser && currentUser.role !== 'ADMIN') {
+      const allowedBranchKey = getRegisterBranch(currentUser.assignedRegister, currentUser.assignedBranch);
+      const allowedBranchNum = isBranch2Name(allowedBranchKey) ? 2 : 1;
+      const saleBranchNum = isBranch2Name(saleBranch) ? 2 : 1;
+      const allowedReg = normalizeCashRegisterDisplay(currentUser.assignedRegister);
+      if (saleBranchNum !== allowedBranchNum || assignedOrActiveRegister !== allowedReg) {
+        throw new Error(`Usted no está habilitado para la venta en ${saleBranch} (${assignedOrActiveRegister}).`);
+      }
+    }
+
     const cashierName = currentUser?.name || currentUser?.username || 'Cajero';
 
     const newSale: SaleRecord = {
@@ -1371,26 +1389,45 @@ export const useFarmaData = () => {
     const updatedMeds = currentMedsList.map(med => {
       const soldItemsForMed = items.filter(item => item.medication.id === med.id);
       if (soldItemsForMed.length > 0) {
-        let newBatches = [...med.batches];
+        let newBatches = (med.batches || []).map(b => ({ ...b }));
         const unitsPerBox = med.unitsPerBox || 1;
         let soldUnitsTotal = 0;
 
         soldItemsForMed.forEach(soldItem => {
           const quantityInUnits = soldItem.isFractional ? soldItem.quantity : soldItem.quantity * unitsPerBox;
           soldUnitsTotal += quantityInUnits;
+          let remainingToDeduct = quantityInUnits;
+
           const batchIndex = newBatches.findIndex(b => b.lotNumber === soldItem.selectedBatch);
-          if (batchIndex !== -1) {
+          if (batchIndex !== -1 && newBatches[batchIndex].quantity > 0) {
+            const take = Math.min(newBatches[batchIndex].quantity, remainingToDeduct);
             newBatches[batchIndex] = {
               ...newBatches[batchIndex],
-              quantity: Math.max(0, newBatches[batchIndex].quantity - quantityInUnits)
+              quantity: Math.max(0, newBatches[batchIndex].quantity - take)
             };
+            remainingToDeduct -= take;
+          }
+
+          // If sale spans across multiple batches, deduct remaining units from other available batches
+          if (remainingToDeduct > 0) {
+            for (let i = 0; i < newBatches.length && remainingToDeduct > 0; i++) {
+              if (newBatches[i].quantity > 0) {
+                const take = Math.min(newBatches[i].quantity, remainingToDeduct);
+                newBatches[i] = {
+                  ...newBatches[i],
+                  quantity: Math.max(0, newBatches[i].quantity - take)
+                };
+                remainingToDeduct -= take;
+              }
+            }
           }
         });
 
-        const totalUnits = newBatches.reduce((sum, b) => sum + b.quantity, 0);
         const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
-        const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
         const branchUpdate = buildBranchStockWithDelta(med, saleBranch, -soldUnitsTotal, isUnitMed, unitsPerBox);
+        const totalUnits = branchUpdate.totalBranchUnits;
+        const newStockBoxes = branchUpdate.totalBranchBoxes;
+        const itemTs = Math.max(nowTs, (med.updatedAt || 0) + 1);
 
         const updatedItem: Medication = {
           ...med,
@@ -1398,13 +1435,14 @@ export const useFarmaData = () => {
           stockBoxes: newStockBoxes,
           stockUnits: totalUnits,
           branchStock: branchUpdate.branchStock,
-          updatedAt: nowTs
+          updatedAt: itemTs
         };
         changedMeds.push(updatedItem);
         return updatedItem;
       }
       return med;
     });
+    latestSyncDataRef.current.medications = updatedMeds;
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
 
@@ -1484,10 +1522,11 @@ export const useFarmaData = () => {
           }
         });
 
-        const totalUnits = newBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
         const isUnitMed = Boolean(med.isUnitOnly || unitsPerBox === 1);
-        const newStockBoxes = isUnitMed ? totalUnits : Math.floor(totalUnits / unitsPerBox);
         const branchUpdate = buildBranchStockWithDelta(med, saleBranch, restoredUnitsTotal, isUnitMed, unitsPerBox);
+        const totalUnits = branchUpdate.totalBranchUnits;
+        const newStockBoxes = branchUpdate.totalBranchBoxes;
+        const itemTs = Math.max(nowTs, (med.updatedAt || 0) + 1);
 
         const updatedItem: Medication = {
           ...med,
@@ -1495,7 +1534,7 @@ export const useFarmaData = () => {
           stockBoxes: newStockBoxes,
           stockUnits: totalUnits,
           branchStock: branchUpdate.branchStock,
-          updatedAt: nowTs
+          updatedAt: itemTs
         };
         changedMeds.push(updatedItem);
         return updatedItem;
@@ -1503,6 +1542,7 @@ export const useFarmaData = () => {
       return med;
     });
 
+    latestSyncDataRef.current.medications = updatedMeds;
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
     pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
@@ -1616,6 +1656,7 @@ export const useFarmaData = () => {
     });
 
     const updatedMeds = currentMedsList.map(m => m.id === med.id ? updatedMed : m);
+    latestSyncDataRef.current.medications = updatedMeds;
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
     pushMedicationsMergedToSupabase({ upserted: [updatedMed], localFallback: updatedMeds }).catch(() => {});
@@ -1715,6 +1756,7 @@ export const useFarmaData = () => {
   const applyPurchaseStockToInventory = (purchase: Purchase, nowTs: number): Medication[] => {
     const currentMedsList = latestSyncDataRef.current.medications;
     const { updatedMeds, changedMeds } = applyPurchaseDeltaToList(currentMedsList, purchase, 1, nowTs);
+    latestSyncDataRef.current.medications = updatedMeds;
     setMedications(updatedMeds);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updatedMeds)); } catch {}
     pushMedicationsMergedToSupabase({ upserted: changedMeds, localFallback: updatedMeds }).catch(() => {});
@@ -1844,6 +1886,7 @@ export const useFarmaData = () => {
       updatedAt: Date.now()
     };
     const updated = sortAlphabetical([...latestSyncDataRef.current.medications, stampedMed]);
+    latestSyncDataRef.current.medications = updated;
     setMedications(updated);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
     syncMedsWithCloudAndBroadcast({
@@ -1855,16 +1898,19 @@ export const useFarmaData = () => {
   const handleUpdateMedication = (updatedMed: Medication) => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
-    const stampedBase: Medication = { ...updatedMed, updatedAt: Date.now() };
+    const current = latestSyncDataRef.current.medications;
+    const prevMed = current.find(m => m.id === updatedMed.id);
+    const safeTs = Math.max(Date.now(), (prevMed?.updatedAt || 0) + 1);
+    const stampedBase: Medication = { ...updatedMed, updatedAt: safeTs };
     const stampedMed: Medication = stampedBase.branchStock
       ? stampedBase
       : syncCentralBranchStock(stampedBase, stampedBase.stockUnits, stampedBase.stockBoxes);
-    const current = latestSyncDataRef.current.medications;
     const exists = current.some(m => m.id === stampedMed.id);
     const updated = exists
       ? sortAlphabetical(current.map(m => (m.id === stampedMed.id ? stampedMed : m)))
       : sortAlphabetical([...current, stampedMed]);
 
+    latestSyncDataRef.current.medications = updated;
     setMedications(updated);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
     syncMedsWithCloudAndBroadcast({
@@ -1877,6 +1923,7 @@ export const useFarmaData = () => {
     lastMutationAtRef.current = Date.now();
     isInitialLoadedRef.current = true;
     const updated = latestSyncDataRef.current.medications.filter(m => m.id !== id);
+    latestSyncDataRef.current.medications = updated;
     setMedications(updated);
     try { localStorage.setItem('FARMA_MEDS', JSON.stringify(updated)); } catch {}
     syncMedsWithCloudAndBroadcast({

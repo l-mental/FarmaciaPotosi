@@ -5,7 +5,7 @@ import {
   FileText, AlertCircle, ShieldCheck, X, ChevronUp, Printer, 
   CreditCard, DollarSign, QrCode, Activity, Receipt, Store, 
   FileSpreadsheet, Clock, AlertTriangle, TrendingUp, Percent, Sparkles, Tag,
-  Ban, RotateCcw, Building2
+  Ban, RotateCcw, Building2, Lock
 } from 'lucide-react';
 import { Medication, SaleItem, InsurancePlan, PrescriptionData, Customer, SaleRecord, PharmacyInfo, User as UserType, CashRegisterId } from '@/types';
 import {
@@ -85,6 +85,27 @@ const PosSystem: React.FC<PosSystemProps> = ({
     }
   }, [activeBranch, activeCashRegister]);
 
+  // Station (Sucursal + Caja) sale authorization:
+  // Admins can sell anywhere. Other roles can VIEW any branch/register,
+  // but can only SELL in their assigned branch and register.
+  const isAdminUser = !currentUser || currentUser.role === 'ADMIN';
+  const userAssignedBranchKey = getRegisterBranch(currentUser?.assignedRegister, currentUser?.assignedBranch);
+  const userAssignedBranchNum: 1 | 2 = isBranch2Name(userAssignedBranchKey) ? 2 : 1;
+  const userAssignedRegister: 'Caja 1' | 'Caja 2' = normalizeCashRegisterDisplay(currentUser?.assignedRegister);
+  const isAuthorizedToSell = isAdminUser || (
+    activeBranchNum === userAssignedBranchNum &&
+    selectedRegister === userAssignedRegister
+  );
+  const unauthorizedMessage = `Usted no está habilitado para la venta en Sucursal ${activeBranchNum} — ${selectedRegister}. Su usuario solo está autorizado para vender en Sucursal ${userAssignedBranchNum} — ${userAssignedRegister}.`;
+
+  const handleGoToAssignedStation = () => {
+    setSelectedBranch(userAssignedBranchKey);
+    onChangeBranch?.(userAssignedBranchKey);
+    setSelectedRegister(userAssignedRegister);
+    onChangeCashRegister?.(userAssignedRegister);
+    setErrorMsg(null);
+  };
+
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedInsurance, setSelectedInsurance] = useState<InsurancePlan>(discountPlans[0] || DEFAULT_DISCOUNT_PLANS[0]);
@@ -118,16 +139,22 @@ const PosSystem: React.FC<PosSystemProps> = ({
   const handleRegisterSwitch = (reg: 'Caja 1' | 'Caja 2') => {
     setSelectedRegister(reg);
     onChangeCashRegister?.(reg);
+    setErrorMsg(null);
   };
 
   const handleBranchSwitch = (branchKey: string) => {
     const normalizedBranch = isBranch2Name(branchKey) ? BRANCH_2_KEY : BRANCH_1_KEY;
+    const targetBranchNum: 1 | 2 = isBranch2Name(normalizedBranch) ? 2 : 1;
     setSelectedBranch(normalizedBranch);
     onChangeBranch?.(normalizedBranch);
     setErrorMsg(null);
 
+    // Non-admin users peeking at another branch stay in read-only mode without altering their active cart
+    if (!isAdminUser) {
+      return;
+    }
+
     if (cart.length > 0) {
-      const targetBranchNum: 1 | 2 = isBranch2Name(normalizedBranch) ? 2 : 1;
       const usedUnitsMap = new Map<string, number>();
       const validCart: SaleItem[] = [];
       let adjustedOrRemoved = false;
@@ -254,13 +281,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
   // Estimación de Costo Total y Ganancia Neta de la Venta (Apartado de Ganancia)
   const totalCost = useMemo(() => {
     return cart.reduce((sum, item) => {
-      const med = item.medication;
+      const med = medications.find(m => m.id === item.medication.id) || item.medication;
       const boxCost = typeof med.costPriceBox === 'number' ? med.costPriceBox : parseFloat(((med.priceBox || 10) * 0.7).toFixed(2));
       const unitCost = typeof med.costPriceUnit === 'number' ? med.costPriceUnit : parseFloat((boxCost / (med.unitsPerBox || 1)).toFixed(2));
       const itemCost = item.isFractional ? unitCost * item.quantity : boxCost * item.quantity;
       return sum + itemCost;
     }, 0);
-  }, [cart]);
+  }, [cart, medications]);
 
   const grossProfit = Math.max(0, subtotal - totalCost);
   const netProfitAfterDiscount = total - totalCost;
@@ -289,6 +316,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
   };
 
   const addToCart = (med: Medication, isFractional: boolean) => {
+    if (!isAuthorizedToSell) {
+      setErrorMsg(unauthorizedMessage);
+      return;
+    }
     const liveMed = medications.find(m => m.id === med.id) || med;
     const unitsPerBox = liveMed.unitsPerBox || 1;
     const isUnitOnlyMed = Boolean(liveMed.isUnitOnly || unitsPerBox === 1);
@@ -314,28 +345,27 @@ const PosSystem: React.FC<PosSystemProps> = ({
         const usedInBatch = getCartUnitsForMedBatch(cart, liveMed.id, b.lotNumber);
         return (b.quantity - usedInBatch) >= neededUnits;
       });
-      if (!suitableBatch) {
-        setErrorMsg(`No hay unidades suficientes en un mismo lote para agregar ${effectiveFractional ? '1 unidad' : `1 caja (${unitsPerBox} uds)`} de "${liveMed.name}".`);
-        return;
+      if (suitableBatch) {
+        selectedBatch = suitableBatch.lotNumber;
+      } else {
+        // Si el stock de la sucursal SÍ alcanza (ej: repartido en varios lotes o lotes desfasados), elegir el lote con mayor disponible
+        const sortedByRemaining = [...liveMed.batches].sort((a, b) => {
+          const remA = a.quantity - getCartUnitsForMedBatch(cart, liveMed.id, a.lotNumber);
+          const remB = b.quantity - getCartUnitsForMedBatch(cart, liveMed.id, b.lotNumber);
+          return remB - remA;
+        });
+        selectedBatch = sortedByRemaining[0].lotNumber || 'N/A';
       }
-      selectedBatch = suitableBatch.lotNumber;
     }
 
     setErrorMsg(null);
     const price = effectiveFractional ? liveMed.priceUnit : liveMed.priceBox;
 
     setCart(prev => {
-      // Revalidar usando prev dentro del actualizador para evitar clics rápidos simultáneos
+      // Revalidar usando prev dentro del actualizador contra stock real de la sucursal activa
       const currentRemaining = getRemainingBranchUnits(liveMed, prev, activeBranchNum);
       if (currentRemaining < neededUnits) {
         return prev;
-      }
-      if (liveMed.batches && liveMed.batches.length > 0) {
-        const targetBatch = liveMed.batches.find(b => b.lotNumber === selectedBatch);
-        const usedInBatch = getCartUnitsForMedBatch(prev, liveMed.id, selectedBatch);
-        if (!targetBatch || (targetBatch.quantity - usedInBatch) < neededUnits) {
-          return prev;
-        }
       }
 
       const existing = prev.find(item =>
@@ -363,11 +393,19 @@ const PosSystem: React.FC<PosSystemProps> = ({
   };
 
   const removeFromCart = (index: number) => {
+    if (!isAuthorizedToSell) {
+      setErrorMsg(unauthorizedMessage);
+      return;
+    }
     setCart(prev => prev.filter((_, i) => i !== index));
     setErrorMsg(null);
   };
 
   const updateCartQuantity = (index: number, delta: number) => {
+    if (!isAuthorizedToSell) {
+      setErrorMsg(unauthorizedMessage);
+      return;
+    }
     if (delta === 0) return;
 
     const currentItem = cart[index];
@@ -383,15 +421,6 @@ const PosSystem: React.FC<PosSystemProps> = ({
         setErrorMsg(`Stock insuficiente de "${liveMed.name}" en Sucursal ${activeBranchNum}. Restan ${remainingBranchUnits} unidades disponibles entre cajas y unidades.`);
         return;
       }
-      const batch = liveMed.batches.find(b => b.lotNumber === currentItem.selectedBatch);
-      if (batch) {
-        const usedInBatch = getCartUnitsForMedBatch(cart, liveMed.id, batch.lotNumber);
-        const remainingInBatch = Math.max(0, batch.quantity - usedInBatch);
-        if (addUnits > remainingInBatch) {
-          setErrorMsg(`Stock insuficiente en el lote ${currentItem.selectedBatch}. Quedan ${remainingInBatch} unidades libres en este lote.`);
-          return;
-        }
-      }
     }
 
     setErrorMsg(null);
@@ -406,10 +435,6 @@ const PosSystem: React.FC<PosSystemProps> = ({
       if (delta > 0) {
         const deltaUnits = delta * (item.isFractional ? 1 : (med.unitsPerBox || 1));
         if (deltaUnits > getRemainingBranchUnits(med, prev, activeBranchNum)) return prev;
-        const batch = med.batches.find(b => b.lotNumber === item.selectedBatch);
-        if (batch && deltaUnits > (batch.quantity - getCartUnitsForMedBatch(prev, med.id, batch.lotNumber))) {
-          return prev;
-        }
       }
 
       newCart[index] = {
@@ -423,6 +448,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
   };
 
   const updateCartBatch = (index: number, newBatchLot: string) => {
+    if (!isAuthorizedToSell) {
+      setErrorMsg(unauthorizedMessage);
+      return;
+    }
     const currentItem = cart[index];
     if (!currentItem) return;
     const liveMed = medications.find(m => m.id === currentItem.medication.id) || currentItem.medication;
@@ -467,6 +496,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
   };
 
   const handleComplete = () => {
+    if (!isAuthorizedToSell) {
+      setErrorMsg(unauthorizedMessage);
+      return;
+    }
     const needsPrescription = cart.some(item => item.medication.isControlled);
     if (needsPrescription && (!prescription.doctorLicense || !prescription.patientName)) {
       setErrorMsg("Atención: Venta bloqueada. Se requiere completar los datos de la receta para medicamentos controlados.");
@@ -581,9 +614,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                   }`}
+                  title={!isAdminUser && userAssignedBranchNum !== 1 ? 'Solo visualización en Sucursal 1' : 'Sucursal 1'}
                 >
                   <Building2 className="w-3 h-3" />
                   <span>Sucursal 1</span>
+                  {!isAdminUser && userAssignedBranchNum !== 1 && (
+                    <Lock className="w-2.5 h-2.5 opacity-80" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -593,9 +630,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       ? 'bg-purple-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                   }`}
+                  title={!isAdminUser && userAssignedBranchNum !== 2 ? 'Solo visualización en Sucursal 2' : 'Sucursal 2'}
                 >
                   <Building2 className="w-3 h-3" />
                   <span>Sucursal 2</span>
+                  {!isAdminUser && userAssignedBranchNum !== 2 && (
+                    <Lock className="w-2.5 h-2.5 opacity-80" />
+                  )}
                 </button>
               </div>
 
@@ -606,12 +647,17 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 </span>
                 {BRANCH_CAJAS.map((cajaId) => {
                   const isActive = selectedRegister === cajaId;
-                  const activeCls =
-                    activeBranchNum === 2
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : cajaId === 'Caja 1'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-blue-600 text-white shadow-sm';
+                  const isStationAllowed = isAdminUser || (
+                    activeBranchNum === userAssignedBranchNum &&
+                    cajaId === userAssignedRegister
+                  );
+                  const activeCls = !isStationAllowed
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : activeBranchNum === 2
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : cajaId === 'Caja 1'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-blue-600 text-white shadow-sm';
                   return (
                     <button
                       key={cajaId}
@@ -620,10 +666,15 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
                         isActive ? activeCls : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                       }`}
-                      title={`${cajaId} - Sucursal ${activeBranchNum}`}
+                      title={
+                        isStationAllowed
+                          ? `${cajaId} - Sucursal ${activeBranchNum}`
+                          : `${cajaId} - Sucursal ${activeBranchNum} (Solo visualización)`
+                      }
                     >
                       <Store className="w-3 h-3" />
                       <span>{cajaId}</span>
+                      {!isStationAllowed && <Lock className="w-2.5 h-2.5 opacity-80" />}
                     </button>
                   );
                 })}
@@ -661,6 +712,33 @@ const PosSystem: React.FC<PosSystemProps> = ({
             />
             <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
           </div>
+
+          {!isAuthorizedToSell && (
+            <div className="bg-amber-50 border-2 border-amber-300 text-amber-950 p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="p-2 bg-amber-500 text-white rounded-xl shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black uppercase tracking-wide text-amber-900">
+                    Usted no está habilitado para la venta en esta caja
+                  </p>
+                  <p className="text-[11px] font-bold text-amber-800 leading-snug mt-0.5">
+                    Modo solo visualización: puede consultar los medicamentos y stock de{' '}
+                    <strong>Sucursal {activeBranchNum} — {selectedRegister}</strong>, pero solo está habilitado para vender en{' '}
+                    <strong>Sucursal {userAssignedBranchNum} — {userAssignedRegister}</strong>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleGoToAssignedStation}
+                className="shrink-0 min-h-[38px] px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-black uppercase tracking-wider shadow-sm transition-all active:scale-95 cursor-pointer"
+              >
+                Ir a mi caja (Suc. {userAssignedBranchNum} · {userAssignedRegister})
+              </button>
+            </div>
+          )}
         </div>
 
         <div className={`flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 md:p-6 ${cart.length > 0 ? 'pb-36 md:pb-6' : 'pb-24 md:pb-6'}`}>
@@ -748,7 +826,23 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       Suc.{activeBranchNum}: {isUnitMed ? `${remainingUnits} uds` : `${remainingBoxes} cajas (${remainingUnits} u.)`}
                     </span>
                   </div>
-                  {inCartUnits > 0 && (
+                  {remainingUnits === 0 && inCartUnits === 0 && (() => {
+                    const otherBranchNum: 1 | 2 = activeBranchNum === 1 ? 2 : 1;
+                    const otherBranchStock = getMedBranchStock(med, otherBranchNum);
+                    if (otherBranchStock.units <= 0) return null;
+                    const canSellOtherBranch = isAdminUser || otherBranchNum === userAssignedBranchNum;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleBranchSwitch(otherBranchNum === 2 ? BRANCH_2_KEY : BRANCH_1_KEY)}
+                        className="mb-1.5 px-2 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md text-[9px] font-black text-purple-800 inline-block transition-colors cursor-pointer"
+                        title={canSellOtherBranch ? `Cambiar a Sucursal ${otherBranchNum} para vender este stock` : `Ver stock disponible en Sucursal ${otherBranchNum} (solo visualización)`}
+                      >
+                        Stock en Suc.{otherBranchNum}: {isUnitMed ? `${otherBranchStock.units} uds` : `${otherBranchStock.boxes} cajas`} ({canSellOtherBranch ? 'Ir →' : 'Ver →'})
+                      </button>
+                    );
+                  })()}
+                  {inCartUnits > 0 && isAuthorizedToSell && (
                     <div className="mb-1.5 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-md text-[9px] font-black text-amber-800 inline-block">
                       En carrito: {inCartUnits} {inCartUnits === 1 ? 'ud.' : 'uds.'}
                     </div>
@@ -767,15 +861,21 @@ const PosSystem: React.FC<PosSystemProps> = ({
                 {isUnitMed ? (
                   <button 
                     onClick={() => addToCart(med, true)}
-                    disabled={!canAddUnit}
+                    disabled={!canAddUnit || !isAuthorizedToSell}
+                    title={!isAuthorizedToSell ? unauthorizedMessage : undefined}
                     className={`w-full flex items-center justify-between px-4 py-3 border rounded-2xl transition-all group/btn ${
-                      canAddUnit
+                      canAddUnit && isAuthorizedToSell
                         ? 'bg-blue-50 border-blue-200 hover:bg-blue-600 hover:text-white active:scale-95'
-                        : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                        : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
                     }`}
                   >
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${canAddUnit ? 'text-blue-700 group-hover/btn:text-white' : 'text-slate-400'}`}>
-                      {canAddUnit ? 'Unidad Individual' : 'Sin Stock'}
+                    <span className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1 ${canAddUnit && isAuthorizedToSell ? 'text-blue-700 group-hover/btn:text-white' : 'text-slate-400'}`}>
+                      {!isAuthorizedToSell ? (
+                        <>
+                          <Lock className="w-3 h-3" />
+                          <span>No habilitado</span>
+                        </>
+                      ) : canAddUnit ? 'Unidad Individual' : 'Sin Stock'}
                     </span>
                     <span className="font-black text-sm">{currencySymbol}{med.priceUnit}</span>
                   </button>
@@ -783,26 +883,34 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <div className="grid grid-cols-2 gap-3">
                     <button 
                       onClick={() => addToCart(med, false)}
-                      disabled={!canAddBox}
+                      disabled={!canAddBox || !isAuthorizedToSell}
+                      title={!isAuthorizedToSell ? unauthorizedMessage : undefined}
                       className={`flex flex-col items-center justify-center p-3 border rounded-2xl transition-all group/btn ${
-                        canAddBox
+                        canAddBox && isAuthorizedToSell
                           ? 'bg-emerald-50 border-emerald-100 hover:bg-emerald-600 hover:text-white active:scale-95'
-                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
                       }`}
                     >
-                      <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100">Caja</span>
+                      <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100 flex items-center gap-0.5">
+                        {!isAuthorizedToSell && <Lock className="w-2.5 h-2.5" />}
+                        Caja
+                      </span>
                       <span className="font-black text-sm">{currencySymbol}{med.priceBox}</span>
                     </button>
                     <button 
                       onClick={() => addToCart(med, true)}
-                      disabled={!canAddUnit}
+                      disabled={!canAddUnit || !isAuthorizedToSell}
+                      title={!isAuthorizedToSell ? unauthorizedMessage : undefined}
                       className={`flex flex-col items-center justify-center p-3 border rounded-2xl transition-all group/btn ${
-                        canAddUnit
+                        canAddUnit && isAuthorizedToSell
                           ? 'bg-blue-50 border-blue-100 hover:bg-blue-600 hover:text-white active:scale-95'
-                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
+                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
                       }`}
                     >
-                      <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100">Unidad</span>
+                      <span className="text-[8px] font-black uppercase tracking-widest mb-1 opacity-60 group-hover/btn:opacity-100 flex items-center gap-0.5">
+                        {!isAuthorizedToSell && <Lock className="w-2.5 h-2.5" />}
+                        Unidad
+                      </span>
                       <span className="font-black text-sm">{currencySymbol}{med.priceUnit}</span>
                     </button>
                   </div>
@@ -854,7 +962,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1.5">
-            {cart.length > 0 && (
+            {cart.length > 0 && isAuthorizedToSell && (
               <button
                 type="button"
                 onClick={() => setIsConfirmVoidPendingSaleOpen(true)}
@@ -1118,10 +1226,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
           ) : (
             <>
               {cart.map((item, i) => {
+                const liveMed = medications.find(m => m.id === item.medication.id) || item.medication;
+                const liveUnitPrice = item.isFractional ? liveMed.priceUnit : liveMed.priceBox;
+                const liveSubtotal = parseFloat((item.quantity * liveUnitPrice).toFixed(2));
                 const itemCost = item.isFractional
-                  ? (typeof item.medication.costPriceUnit === 'number' ? item.medication.costPriceUnit : ((item.medication.priceUnit || 1) * 0.7))
-                  : (typeof item.medication.costPriceBox === 'number' ? item.medication.costPriceBox : ((item.medication.priceBox || 10) * 0.7));
-                const itemGain = Math.max(0, item.subtotal - (itemCost * item.quantity));
+                  ? (typeof liveMed.costPriceUnit === 'number' ? liveMed.costPriceUnit : ((liveMed.priceUnit || 1) * 0.7))
+                  : (typeof liveMed.costPriceBox === 'number' ? liveMed.costPriceBox : ((liveMed.priceBox || 10) * 0.7));
+                const itemGain = Math.max(0, liveSubtotal - (itemCost * item.quantity));
 
                 return (
                   <div 
@@ -1131,8 +1242,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
                     {/* Fila 1: Nombre + Subtotal + Borrar */}
                     <div className="flex items-start justify-between gap-1.5">
                       <div className="flex-1 min-w-0">
-                        <h4 className="font-black text-slate-800 text-xs md:text-[13px] leading-tight truncate uppercase" title={item.medication.name}>
-                          {item.medication.name}
+                        <h4 className="font-black text-slate-800 text-xs md:text-[13px] leading-tight truncate uppercase" title={liveMed.name}>
+                          {liveMed.name}
                         </h4>
                         <div className="flex items-center gap-1 mt-0.5">
                           <span className={`text-[8px] font-black px-1.5 py-0.2 rounded uppercase tracking-tighter ${item.isFractional ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
@@ -1141,12 +1252,13 @@ const PosSystem: React.FC<PosSystemProps> = ({
                           <select 
                             value={item.selectedBatch}
                             onChange={(e) => updateCartBatch(i, e.target.value)}
-                            className="text-[9px] text-slate-500 font-bold font-mono bg-slate-50 border border-slate-200 rounded px-1 py-0.5 outline-none cursor-pointer hover:text-emerald-600 transition-colors max-w-[145px] truncate"
+                            disabled={!isAuthorizedToSell}
+                            className="text-[9px] text-slate-500 font-bold font-mono bg-slate-50 border border-slate-200 rounded px-1 py-0.5 outline-none cursor-pointer hover:text-emerald-600 transition-colors max-w-[145px] truncate disabled:opacity-60 disabled:cursor-not-allowed"
                             title="Seleccionar Lote"
                           >
-                            {item.medication.batches.map(b => (
-                              <option key={b.lotNumber} value={b.lotNumber}>
-                                LOTE: {b.lotNumber} ({item.isFractional ? b.quantity : Math.floor(b.quantity / item.medication.unitsPerBox)} disp.)
+                            {liveMed.batches.map((b, bIdx) => (
+                              <option key={`${b.lotNumber}-${bIdx}`} value={b.lotNumber}>
+                                LOTE: {b.lotNumber} ({item.isFractional ? b.quantity : Math.floor(b.quantity / (liveMed.unitsPerBox || 1))} disp.)
                               </option>
                             ))}
                           </select>
@@ -1156,15 +1268,16 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       <div className="text-right shrink-0 flex items-center gap-1.5">
                         <div>
                           <span className="block font-black text-slate-900 text-xs md:text-sm font-mono leading-none">
-                            {currencySymbol}{item.subtotal.toFixed(2)}
+                            {currencySymbol}{liveSubtotal.toFixed(2)}
                           </span>
                           <span className="text-[9px] text-slate-400 font-bold block mt-0.5">
-                            {currencySymbol}{item.isFractional ? item.medication.priceUnit : item.medication.priceBox} c/u
+                            {currencySymbol}{liveUnitPrice} c/u
                           </span>
                         </div>
                         <button 
                           onClick={() => removeFromCart(i)} 
-                          className="p-2 md:p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors ml-0.5"
+                          disabled={!isAuthorizedToSell}
+                          className="p-2 md:p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors ml-0.5 disabled:opacity-40 disabled:cursor-not-allowed"
                           title="Eliminar de la venta"
                         >
                           <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5"/>
@@ -1182,7 +1295,8 @@ const PosSystem: React.FC<PosSystemProps> = ({
                       <div className="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5">
                         <button 
                           onClick={() => updateCartQuantity(i, -1)}
-                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all"
+                          disabled={!isAuthorizedToSell}
+                          className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                           title="Restar cantidad"
                         >
                           <Minus className="w-3.5 h-3.5 md:w-2.5 md:h-2.5" />
@@ -1192,17 +1306,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         </span>
                         <button 
                           onClick={() => updateCartQuantity(i, 1)}
-                          disabled={(() => {
-                            const liveMed = medications.find(m => m.id === item.medication.id) || item.medication;
+                          disabled={!isAuthorizedToSell || (() => {
                             const stepUnits = item.isFractional ? 1 : (liveMed.unitsPerBox || 1);
                             const remBranch = getRemainingBranchUnits(liveMed, cart, activeBranchNum);
-                            if (remBranch < stepUnits) return true;
-                            const b = liveMed.batches.find(bt => bt.lotNumber === item.selectedBatch);
-                            if (b) {
-                              const remBatch = b.quantity - getCartUnitsForMedBatch(cart, liveMed.id, b.lotNumber);
-                              if (remBatch < stepUnits) return true;
-                            }
-                            return false;
+                            return remBranch < stepUnits;
                           })()}
                           className="w-8 h-8 md:w-6 md:h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                           title="Sumar cantidad"
@@ -1256,14 +1363,35 @@ const PosSystem: React.FC<PosSystemProps> = ({
           </div>
 
           {/* Botón Principal de Cobro */}
-          <button 
-            onClick={() => setIsCheckoutModalOpen(true)}
-            disabled={cart.length === 0}
-            className="w-full min-h-[46px] bg-slate-900 hover:bg-black text-white py-3 rounded-xl font-black flex items-center justify-center gap-2 transition-all disabled:opacity-20 text-xs md:text-sm shadow-md active:scale-[0.99] cursor-pointer"
-          >
-            <span>Cobrar / Finalizar Venta</span>
-            <ChevronUp className="w-4 h-4 text-emerald-400 rotate-90"/>
-          </button>
+          {!isAuthorizedToSell ? (
+            <div className="space-y-1.5">
+              <div className="w-full p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-center">
+                <p className="text-[11px] font-black text-amber-900 flex items-center justify-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Usted no está habilitado para la venta</span>
+                </p>
+                <p className="text-[10px] font-bold text-amber-800 mt-0.5">
+                  Solo visualizando Sucursal {activeBranchNum} — {selectedRegister}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleGoToAssignedStation}
+                className="w-full min-h-[44px] bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-black flex items-center justify-center gap-2 transition-all text-xs shadow-md active:scale-[0.99] cursor-pointer"
+              >
+                <span>Volver a Suc. {userAssignedBranchNum} · {userAssignedRegister}</span>
+              </button>
+            </div>
+          ) : (
+            <button 
+              onClick={() => setIsCheckoutModalOpen(true)}
+              disabled={cart.length === 0}
+              className="w-full min-h-[46px] bg-slate-900 hover:bg-black text-white py-3 rounded-xl font-black flex items-center justify-center gap-2 transition-all disabled:opacity-20 text-xs md:text-sm shadow-md active:scale-[0.99] cursor-pointer"
+            >
+              <span>Cobrar / Finalizar Venta</span>
+              <ChevronUp className="w-4 h-4 text-emerald-400 rotate-90"/>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1348,14 +1476,10 @@ const PosSystem: React.FC<PosSystemProps> = ({
                         const med = medications.find(m => m.id === item.medication.id) || item.medication;
                         const unitsPerBox = med.unitsPerBox || 1;
                         const stepUnits = item.isFractional ? 1 : unitsPerBox;
-                        const currentBatch = med.batches.find(b => b.lotNumber === item.selectedBatch);
                         const remBranchUnits = getRemainingBranchUnits(med, cart, activeBranchNum);
-                        const remBatchUnits = currentBatch
-                          ? Math.max(0, currentBatch.quantity - getCartUnitsForMedBatch(cart, med.id, currentBatch.lotNumber))
-                          : remBranchUnits;
-                        const effectiveRemUnits = Math.min(remBranchUnits, remBatchUnits);
-                        const canIncrement = effectiveRemUnits >= stepUnits;
+                        const canIncrement = remBranchUnits >= stepUnits;
                         const unitPrice = item.isFractional ? med.priceUnit : med.priceBox;
+                        const effectiveRemUnits = remBranchUnits;
 
                         return (
                           <div 
@@ -1663,21 +1787,23 @@ const PosSystem: React.FC<PosSystemProps> = ({
                   <div className="space-y-1.5 pt-1 pb-2 sm:pb-0">
                     <button 
                       onClick={handleComplete}
-                      disabled={cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)}
+                      disabled={!isAuthorizedToSell || cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)}
                       className={`w-full min-h-[46px] py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg transition-all flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer ${
-                        cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)
+                        !isAuthorizedToSell || cart.length === 0 || (paymentMethod === 'QR' && !qrPaymentConfirmed)
                           ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                           : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/30'
                       }`}
                     >
-                      {cart.length === 0
+                      {!isAuthorizedToSell
+                        ? 'No Habilitado para Vender en esta Caja'
+                        : cart.length === 0
                         ? 'Sin Productos para Facturar'
                         : paymentMethod === 'QR' && !qrPaymentConfirmed
                         ? 'Confirme Pago QR para Emitir'
                         : documentType === 'FACTURA'
                         ? 'Confirmar y Emitir Factura'
                         : 'Confirmar y Emitir Recibo'}
-                      <CheckCircle2 className="w-4 h-4" />
+                      {!isAuthorizedToSell ? <Lock className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
                     </button>
 
                     <button
@@ -1702,7 +1828,7 @@ const PosSystem: React.FC<PosSystemProps> = ({
       )}
 
       {/* Mobile Cart Trigger */}
-      {!isCartMobileOpen && cart.length > 0 && (
+      {!isCartMobileOpen && cart.length > 0 && isAuthorizedToSell && (
         <button 
           type="button"
           onClick={() => setIsCartMobileOpen(true)}

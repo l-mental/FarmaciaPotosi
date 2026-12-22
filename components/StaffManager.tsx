@@ -504,6 +504,11 @@ const StaffManager: React.FC<StaffManagerProps> = ({
                       ))}
                     </select>
                   </div>
+                  {formData.role !== 'ADMIN' && (
+                    <div className="sm:col-span-2 text-[11px] font-bold text-indigo-800 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2">
+                      Este usuario podrá visualizar el stock de otras sucursales y cajas, pero solo estará habilitado para vender en su sucursal y caja asignadas.
+                    </div>
+                  )}
                 </div>
               </div>
 

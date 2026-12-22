@@ -66,6 +66,24 @@ const formatMoney = (value?: number | null): string => {
   return Number.isFinite(num) ? num.toFixed(2) : '0.00';
 };
 
+const formatBranchStockFull = (med: Medication, branchNum: 1 | 2): string => {
+  const stock = getMedBranchStock(med, branchNum);
+  const isUnitOnly = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
+  if (isUnitOnly) {
+    return `${stock.units} ${stock.units === 1 ? 'unidad' : 'unidades'}`;
+  }
+  return `${stock.boxes} ${stock.boxes === 1 ? 'caja' : 'cajas'} (${stock.units} uds.)`;
+};
+
+const formatBranchStockCompact = (med: Medication, branchNum: 1 | 2): string => {
+  const stock = getMedBranchStock(med, branchNum);
+  const isUnitOnly = Boolean(med.isUnitOnly || med.unitsPerBox === 1);
+  if (isUnitOnly) {
+    return `${stock.units}u`;
+  }
+  return `${stock.boxes}c (${stock.units}u)`;
+};
+
 const PurchasesManager: React.FC<PurchasesManagerProps> = ({
   purchases,
   suppliers,
@@ -1022,7 +1040,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                         <option value="">Seleccionar Medicamento</option>
                         {medications.map(m => (
                           <option key={m.id} value={m.id}>
-                            {m.name} ({m.isUnitOnly || m.unitsPerBox === 1 ? 'Solo Unidades' : `${m.unitsPerBox} uds/caja`})
+                            {m.name} ({m.isUnitOnly || m.unitsPerBox === 1 ? 'Solo Uds.' : `${m.unitsPerBox} uds/caja`}) — Alm.1: {formatBranchStockCompact(m, 1)} | Alm.2: {formatBranchStockCompact(m, 2)}
                           </option>
                         ))}
                       </select>
@@ -1064,16 +1082,79 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                   </div>
 
                   {selectedMedForItem && (() => {
-                    const whStock = getMedBranchStock(selectedMedForItem, selectedTargetBranchNum);
-                    const isUnitOnly = Boolean(selectedMedForItem.isUnitOnly || selectedMedForItem.unitsPerBox === 1);
+                    const s1 = getMedBranchStock(selectedMedForItem, 1);
+                    const s2 = getMedBranchStock(selectedMedForItem, 2);
+                    const unitsPerBox = selectedMedForItem.unitsPerBox || 1;
+                    const isUnitOnly = Boolean(selectedMedForItem.isUnitOnly || unitsPerBox === 1);
+                    const qtyNum = Number(newItem.quantity) > 0 ? Number(newItem.quantity) : 0;
+                    const addingUnits = (newItem.isUnitPurchase || isUnitOnly) ? qtyNum : qtyNum * unitsPerBox;
+                    const queuedUnits = (newPurchase.items || []).reduce((sum, it) => {
+                      if (it.medicationId !== selectedMedForItem.id) return sum;
+                      const itUnits = (it.isUnitPurchase || isUnitOnly) ? (Number(it.quantity) || 0) : (Number(it.quantity) || 0) * unitsPerBox;
+                      return sum + itUnits;
+                    }, 0);
+                    const totalIncomingUnits = addingUnits + queuedUnits;
+                    const targetCurrentUnits = selectedTargetBranchNum === 2 ? s2.units : s1.units;
+                    const projectedUnits = targetCurrentUnits + totalIncomingUnits;
+                    const projectedText = isUnitOnly
+                      ? `${projectedUnits} ${projectedUnits === 1 ? 'unidad' : 'unidades'}`
+                      : `${Math.floor(projectedUnits / unitsPerBox)} ${Math.floor(projectedUnits / unitsPerBox) === 1 ? 'caja' : 'cajas'} (${projectedUnits} uds.)`;
+
                     return (
-                      <div className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-[11px] font-bold text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          Stock actual en <strong className={selectedTargetBranchNum === 2 ? 'text-purple-700' : 'text-emerald-700'}>{normalizeWarehouseLabel(newPurchase.warehouseName)}</strong>:
-                        </span>
-                        <span className="font-black text-slate-900">
-                          {isUnitOnly ? `${whStock.units} unidades` : `${whStock.boxes} cajas (${whStock.units} unidades)`}
-                        </span>
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className={`px-3 py-2.5 rounded-xl border-2 flex items-center justify-between gap-2 bg-white ${
+                            selectedTargetBranchNum === 1 ? 'border-emerald-500 shadow-sm' : 'border-emerald-200'
+                          }`}>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-black text-emerald-700 uppercase tracking-wider">
+                                  {WAREHOUSE_SUCURSAL_1}
+                                </span>
+                                {selectedTargetBranchNum === 1 && (
+                                  <span className="px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[8px] font-black uppercase">
+                                    Destino
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-black text-emerald-950 mt-0.5">
+                                {formatBranchStockFull(selectedMedForItem, 1)}
+                              </p>
+                            </div>
+                            {selectedTargetBranchNum === 1 && totalIncomingUnits > 0 && (
+                              <div className="text-right shrink-0">
+                                <span className="text-[9px] font-bold text-emerald-600 uppercase block">Quedará</span>
+                                <span className="text-[11px] font-black text-emerald-800">{projectedText}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className={`px-3 py-2.5 rounded-xl border-2 flex items-center justify-between gap-2 bg-white ${
+                            selectedTargetBranchNum === 2 ? 'border-purple-500 shadow-sm' : 'border-purple-200'
+                          }`}>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-black text-purple-700 uppercase tracking-wider">
+                                  {WAREHOUSE_SUCURSAL_2}
+                                </span>
+                                {selectedTargetBranchNum === 2 && (
+                                  <span className="px-1.5 py-0.5 bg-purple-600 text-white rounded text-[8px] font-black uppercase">
+                                    Destino
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-black text-purple-950 mt-0.5">
+                                {formatBranchStockFull(selectedMedForItem, 2)}
+                              </p>
+                            </div>
+                            {selectedTargetBranchNum === 2 && totalIncomingUnits > 0 && (
+                              <div className="text-right shrink-0">
+                                <span className="text-[9px] font-bold text-purple-600 uppercase block">Quedará</span>
+                                <span className="text-[11px] font-black text-purple-800">{projectedText}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })()}
@@ -1107,6 +1188,7 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                     <thead className="bg-slate-100">
                       <tr>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Producto</th>
+                        <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">Stock Actual (A1 / A2)</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">Cant.</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest text-right">Costo</th>
                         <th className="px-4 py-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Lote/Venc.</th>
@@ -1115,49 +1197,80 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-bold">
-                      {newPurchase.items?.map((item, idx) => (
-                        <tr key={idx}>
-                          <td className="px-4 py-3 text-xs">{item.medicationName}</td>
-                          <td className="px-4 py-3 text-xs text-center">
-                            <div className="inline-flex items-center gap-1">
-                              <DecimalInput
-                                value={item.quantity === 0 ? '' : item.quantity}
-                                onChangeValue={val => handleUpdateDraftItemField(idx, 'quantity', val)}
-                                allowDecimal={false}
-                                min={0}
-                                className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
-                              />
-                              <span className="text-[10px] text-slate-500">{item.isUnitPurchase ? 'uds' : 'cajas'}</span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-right">
-                            <div className="inline-flex items-center gap-1 justify-end">
-                              <span className="text-[10px] text-slate-400">{currencySymbol}</span>
-                              <DecimalInput
-                                value={item.costPrice === 0 ? '' : item.costPrice}
-                                onChangeValue={val => handleUpdateDraftItemField(idx, 'costPrice', val)}
-                                allowDecimal={true}
-                                min={0}
-                                className="w-20 px-2 py-1 text-right bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
-                              />
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-[10px] text-slate-500">
-                            {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-right text-blue-600 font-mono tabular-nums">
-                            {currencySymbol} {formatMoney(item.subtotal)}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <button type="button" onClick={() => handleRemoveItem(idx)} className="text-rose-500 hover:scale-110 transition-all">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {newPurchase.items?.map((item, idx) => {
+                        const liveMed = medications.find(m => m.id === item.medicationId);
+                        return (
+                          <tr key={idx}>
+                            <td className="px-4 py-3 text-xs">{item.medicationName}</td>
+                            <td className="px-4 py-3 text-center whitespace-nowrap">
+                              {liveMed ? (
+                                <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
+                                      selectedTargetBranchNum === 1
+                                        ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    }`}
+                                    title={WAREHOUSE_SUCURSAL_1}
+                                  >
+                                    A1: {formatBranchStockCompact(liveMed, 1)}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
+                                      selectedTargetBranchNum === 2
+                                        ? 'bg-purple-100 text-purple-900 border-purple-400'
+                                        : 'bg-purple-50 text-purple-700 border-purple-200'
+                                    }`}
+                                    title={WAREHOUSE_SUCURSAL_2}
+                                  >
+                                    A2: {formatBranchStockCompact(liveMed, 2)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-center">
+                              <div className="inline-flex items-center gap-1">
+                                <DecimalInput
+                                  value={item.quantity === 0 ? '' : item.quantity}
+                                  onChangeValue={val => handleUpdateDraftItemField(idx, 'quantity', val)}
+                                  allowDecimal={false}
+                                  min={0}
+                                  className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
+                                />
+                                <span className="text-[10px] text-slate-500">{item.isUnitPurchase ? 'uds' : 'cajas'}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-right">
+                              <div className="inline-flex items-center gap-1 justify-end">
+                                <span className="text-[10px] text-slate-400">{currencySymbol}</span>
+                                <DecimalInput
+                                  value={item.costPrice === 0 ? '' : item.costPrice}
+                                  onChangeValue={val => handleUpdateDraftItemField(idx, 'costPrice', val)}
+                                  allowDecimal={true}
+                                  min={0}
+                                  className="w-20 px-2 py-1 text-right bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none"
+                                />
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-[10px] text-slate-500">
+                              {item.lotNumber} <span className="opacity-50">/</span> {item.expiryDate}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-right text-blue-600 font-mono tabular-nums">
+                              {currencySymbol} {formatMoney(item.subtotal)}
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <button type="button" onClick={() => handleRemoveItem(idx)} className="text-rose-500 hover:scale-110 transition-all">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                       {(!newPurchase.items || newPurchase.items.length === 0) && (
                         <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-xs font-bold">No se han añadido productos aún</td>
+                          <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs font-bold">No se han añadido productos aún</td>
                         </tr>
                       )}
                     </tbody>
@@ -1261,24 +1374,37 @@ const PurchasesManager: React.FC<PurchasesManagerProps> = ({
                 <div className="border-t border-slate-100 pt-6">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">PRODUCTOS RECIBIDOS</p>
                   <div className="space-y-3">
-                    {selectedPurchase.items.map((item, i) => (
-                      <div key={i} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                            <Pill className="w-4 h-4 text-blue-600" />
+                    {selectedPurchase.items.map((item, i) => {
+                      const liveMed = medications.find(m => m.id === item.medicationId);
+                      return (
+                        <div key={i} className="flex flex-wrap justify-between items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0">
+                              <Pill className="w-4 h-4 text-blue-600" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
+                              <p className="text-[10px] text-slate-400 font-bold">
+                                Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} · Costo: {currencySymbol} {formatMoney(item.costPrice)} | Lote: {item.lotNumber}
+                              </p>
+                              {liveMed && (
+                                <div className="flex flex-wrap items-center gap-1 mt-1">
+                                  <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[9px] font-black">
+                                    Alm. 1: {formatBranchStockCompact(liveMed, 1)}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[9px] font-black">
+                                    Alm. 2: {formatBranchStockCompact(liveMed, 2)}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-xs font-black text-slate-800">{item.medicationName}</p>
-                            <p className="text-[10px] text-slate-400 font-bold">
-                              Cant: {item.quantity} {item.isUnitPurchase ? 'unidades' : 'cajas'} · Costo: {currencySymbol} {formatMoney(item.costPrice)} | Lote: {item.lotNumber}
-                            </p>
-                          </div>
+                          <p className="text-xs font-black text-blue-600 font-mono tabular-nums shrink-0">
+                            {currencySymbol} {formatMoney(item.subtotal)}
+                          </p>
                         </div>
-                        <p className="text-xs font-black text-blue-600 font-mono tabular-nums">
-                          {currencySymbol} {formatMoney(item.subtotal)}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 

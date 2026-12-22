@@ -368,9 +368,9 @@ export const pushMedicationsMergedToSupabase = (params: {
         const existing = byId.get(key);
         const existingTs = typeof existing?.updatedAt === 'number' ? existing.updatedAt : 0;
         const incomingTs = typeof incoming?.updatedAt === 'number' ? incoming.updatedAt : Date.now();
-        if (!existing || incomingTs >= existingTs) {
-          byId.set(key, { ...incoming, updatedAt: incomingTs });
-        }
+        // Explicit local mutation from this device must always win even if another device's clock is slightly ahead
+        const winningTs = existingTs >= incomingTs ? existingTs + 1 : incomingTs;
+        byId.set(key, { ...incoming, updatedAt: winningTs });
       }
     }
 
